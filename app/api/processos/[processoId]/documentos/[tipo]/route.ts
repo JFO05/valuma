@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { MENSAGEM_SEM_CONTRATO, podeEditarProcesso, registrarUsoIa } from "@/lib/contratos/servidor";
 import { consolidarDadosProcesso } from "@/lib/valuation/consolidar";
 import { verificarCamposObrigatorios } from "@/lib/valuation/campos-obrigatorios";
 import type { AnaliseIA } from "@/lib/valuation/types";
@@ -33,7 +34,7 @@ export async function POST(
 
   const { data: processo, error: processoError } = await supabase
     .from("processos")
-    .select("id, user_id")
+    .select("id")
     .eq("id", processoId)
     .maybeSingle();
 
@@ -41,11 +42,8 @@ export async function POST(
     return NextResponse.json({ error: "Processo não encontrado." }, { status: 404 });
   }
 
-  if (processo.user_id !== user.id) {
-    return NextResponse.json(
-      { error: "Só o responsável pelo processo pode gerar documentos." },
-      { status: 403 },
-    );
+  if (!(await podeEditarProcesso(supabase, processoId))) {
+    return NextResponse.json({ error: MENSAGEM_SEM_CONTRATO }, { status: 403 });
   }
 
   const dados = await consolidarDadosProcesso(processoId);
@@ -87,6 +85,12 @@ export async function POST(
     secoes = montarNda(dados.perfil);
     modelo = VERSAO_TEMPLATE_NDA;
   } else {
+    // RG-96: uso registrado antes da chamada à IA (o NDA, sem IA, não conta).
+    const uso = await registrarUsoIa(supabase, processoId, tipo);
+    if (!uso.ok) {
+      return NextResponse.json({ error: uso.error }, { status: uso.status });
+    }
+
     try {
       secoes = await gerarSecoesComIA(tipo, dados, (resultadoRow?.analise_ia as AnaliseIA | undefined) ?? null);
     } catch (erro) {

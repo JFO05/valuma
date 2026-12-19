@@ -16,6 +16,17 @@ export default async function NewIntakePage() {
     redirect("/login");
   }
 
+  // RG-92/RG-93: só quem é membro de um contrato vigente cria processos, e o
+  // processo nasce vinculado a esse contrato (a policy de insert confere o
+  // mesmo critério).
+  const { data: contratoId, error: contratoError } = await supabase.rpc("meu_contrato_vigente");
+  if (contratoError) {
+    throw new Error(`Não foi possível verificar o seu contrato: ${contratoError.message}`);
+  }
+  if (!contratoId) {
+    redirect("/dashboard?sem-contrato=1");
+  }
+
   // "Novo processo — DD/MM" em vez de um "Empresa sem nome" genérico igual
   // pra todos: com mais de um processo ainda sem nome preenchido, os cards
   // do dashboard ficavam indistinguíveis entre si (achado durante a revisão
@@ -27,7 +38,7 @@ export default async function NewIntakePage() {
 
   const { data: processo, error } = await supabase
     .from("processos")
-    .insert({ user_id: user.id, nome_empresa: `Novo processo — ${dataCriacao}` })
+    .insert({ user_id: user.id, contrato_id: contratoId, nome_empresa: `Novo processo — ${dataCriacao}` })
     .select("id")
     .single();
 

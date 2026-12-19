@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
+import { registrarUsoIa } from "@/lib/contratos/servidor";
 import { consolidarDadosProcesso } from "@/lib/valuation/consolidar";
 import { calcularProntidao } from "@/lib/prontidao/checklist";
 import { mapRowParaResultadoValuation, ehResultadoLegado } from "@/lib/valuation/resultados";
@@ -61,6 +62,13 @@ export async function POST(
       "Envie { mensagens: [{ role: 'user' | 'assistant', content: string }] }, terminando em uma mensagem do usuário.",
       { status: 400 },
     );
+  }
+
+  // RG-96: cada mensagem conta no limite mensal do contrato do processo —
+  // inclusive as de um profissional convidado.
+  const uso = await registrarUsoIa(supabase, processoId, "chat");
+  if (!uso.ok) {
+    return new Response(uso.error, { status: uso.status });
   }
 
   const [dados, { data: resultadoRow }] = await Promise.all([

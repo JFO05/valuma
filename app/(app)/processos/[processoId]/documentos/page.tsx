@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Reveal } from "@/components/ui/reveal";
 import { GerarDocumentoButton } from "@/components/documentos/gerar-documento-button";
 import { ValidacoesDocumentoLista } from "@/components/documentos/validacoes-documento-lista";
+import { SomenteLeituraBanner } from "@/components/contratos/somente-leitura-banner";
 
 const linkClass =
   "flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:border-accent/50 hover:text-accent dark:border-zinc-700 dark:text-zinc-300";
@@ -46,8 +47,8 @@ export default async function DocumentosPage({
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href={acesso.souDono ? "/dashboard" : `/processos/${processoId}/revisao`} className={linkClass}>
-          {acesso.souDono ? "← Voltar para o Dashboard" : "← Voltar para a revisão"}
+        <Link href={acesso.daEquipe ? "/dashboard" : `/processos/${processoId}/revisao`} className={linkClass}>
+          {acesso.daEquipe ? "← Voltar para o Dashboard" : "← Voltar para a revisão"}
         </Link>
         <Link href={`/processos/${processoId}/resultado`} className={linkClass}>
           Ver resultado →
@@ -58,11 +59,13 @@ export default async function DocumentosPage({
         <p className="text-sm text-zinc-500">{acesso.processo.nome_empresa}</p>
         <h1 className="text-2xl font-semibold tracking-tight text-ink dark:text-zinc-50">Documentos de M&amp;A</h1>
         <p className="mt-1 text-sm text-zinc-500">
-          {acesso.souDono
+          {acesso.daEquipe
             ? "Rascunhos gerados a partir dos dados deste processo. Revise e edite antes de enviar a qualquer interessado."
             : "Documentos gerados pelo responsável pelo processo. Você pode ler e registrar sua validação de cada um."}
         </p>
       </div>
+
+      {acesso.daEquipe && !acesso.podeEditar && <SomenteLeituraBanner />}
 
       <div className="flex flex-col gap-4">
         {TIPOS_DOCUMENTO.map((tipo, indice) => {
@@ -99,10 +102,10 @@ export default async function DocumentosPage({
                       href={`/processos/${processoId}/documentos/${tipo}`}
                       className="rounded-full border border-zinc-300 px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-50"
                     >
-                      {acesso.souDono ? "Abrir e editar" : "Ler e validar"}
+                      {acesso.podeEditar ? "Abrir e editar" : acesso.daEquipe ? "Abrir" : "Ler e validar"}
                     </Link>
                   )}
-                  {acesso.souDono && (
+                  {acesso.podeEditar && (
                     <GerarDocumentoButton
                       processoId={processoId}
                       tipo={tipo}
@@ -110,12 +113,12 @@ export default async function DocumentosPage({
                       variante={documento ? "secundario" : "primario"}
                     />
                   )}
-                  {!documento && !acesso.souDono && (
+                  {!documento && !acesso.podeEditar && (
                     <p className="text-sm text-zinc-500">O responsável ainda não gerou este documento.</p>
                   )}
                 </div>
 
-                {documento && acesso.souDono && (
+                {documento && acesso.daEquipe && (
                   <div className="border-t border-zinc-100 pt-3 dark:border-zinc-800">
                     <ValidacoesDocumentoLista
                       validacoes={validacoesDoDocumento}

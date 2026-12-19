@@ -19,6 +19,7 @@ import { GerarDocumentoButton } from "@/components/documentos/gerar-documento-bu
 import { ValidacaoDocumentoForm } from "@/components/documentos/validacao-documento-form";
 import { ValidacoesDocumentoLista } from "@/components/documentos/validacoes-documento-lista";
 import { BaixarPdfButton } from "@/components/resultado/baixar-pdf-button";
+import { SomenteLeituraBanner } from "@/components/contratos/somente-leitura-banner";
 
 const linkClass =
   "flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:border-accent/50 hover:text-accent dark:border-zinc-700 dark:text-zinc-300";
@@ -85,21 +86,23 @@ export default async function DocumentoPage({
         {AVISO_POR_TIPO[tipo]}
       </p>
 
+      {acesso.daEquipe && !acesso.podeEditar && <SomenteLeituraBanner />}
+
       {desatualizado && (
         <div className="print:hidden flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950">
           <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
             Os dados do processo mudaram depois que este documento foi gerado.
-            {acesso.souDono
+            {acesso.podeEditar
               ? " Gere de novo para refletir os dados atuais — as edições feitas aqui serão substituídas."
               : " O responsável ainda não gerou uma versão nova."}
           </p>
-          {acesso.souDono && (
+          {acesso.podeEditar && (
             <GerarDocumentoButton processoId={processoId} tipo={tipo} jaExiste variante="secundario" />
           )}
         </div>
       )}
 
-      {acesso.souDono ? (
+      {acesso.podeEditar ? (
         <>
           <DocumentoEditor processoId={processoId} tipo={tipo} secoes={documento.secoes} blocos={blocos} />
           <div className="hidden print:block">

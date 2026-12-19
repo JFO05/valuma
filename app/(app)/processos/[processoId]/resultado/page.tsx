@@ -23,7 +23,8 @@ import { ProximasEtapas } from "@/components/resultado/proximas-etapas";
 import { ResultadoDesatualizadoBanner, ResultadoLegadoBanner } from "@/components/resultado/avisos-resultado";
 import { ProfissionaisConvidados } from "@/components/colaboracao/profissionais-convidados";
 import { ValidacoesBanner } from "@/components/colaboracao/validacoes-banner";
-import { carregarProfissionaisDoProcesso } from "@/lib/colaboracao/acesso";
+import { carregarAcessoProcesso, carregarProfissionaisDoProcesso } from "@/lib/colaboracao/acesso";
+import { SomenteLeituraBanner } from "@/components/contratos/somente-leitura-banner";
 
 import { DISCLAIMER_OFICIAL } from "@/lib/content/disclaimer";
 
@@ -42,19 +43,15 @@ export default async function ResultadoPage({
     redirect("/login");
   }
 
-  const { data: processo, error: processoError } = await supabase
-    .from("processos")
-    .select("id, nome_empresa, user_id")
-    .eq("id", processoId)
-    .maybeSingle();
-
-  if (processoError || !processo) {
+  const acesso = await carregarAcessoProcesso(supabase, processoId, user);
+  if (!acesso) {
     notFound();
   }
+  const { processo } = acesso;
 
-  // Profissional convidado (RG-79) enxerga este resultado pela RLS, mas
-  // nunca gera, recalcula ou edita o intake.
-  const souDono = processo.user_id === user.id;
+  // Só membro de contrato vigente gera, recalcula ou edita (RG-93). Profissional
+  // convidado (RG-79) e equipe sem contrato vigente (RG-94/RG-95) só leem.
+  const podeEditar = acesso.podeEditar;
 
   const { data: resultadoRow } = await supabase
     .from("resultados")
@@ -89,7 +86,7 @@ export default async function ResultadoPage({
 
   const resultadoLegado = resultado !== null && ehResultadoLegado(resultado);
   const resultadoAtualizadoEm: string | null = resultadoRow?.atualizado_em ?? null;
-  const profissionais = souDono ? await carregarProfissionaisDoProcesso(supabase, processoId) : [];
+  const profissionais = acesso.daEquipe ? await carregarProfissionaisDoProcesso(supabase, processoId) : [];
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
@@ -108,10 +105,10 @@ export default async function ResultadoPage({
           ← Voltar para o Dashboard
         </Link>
         <Link
-          href={souDono ? `/intake/${processoId}/perfil` : `/processos/${processoId}/revisao`}
+          href={podeEditar ? `/intake/${processoId}/perfil` : `/processos/${processoId}/revisao`}
           className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:border-accent/50 hover:text-accent dark:border-zinc-700 dark:text-zinc-300"
         >
-          {souDono ? "← Editar dados do intake" : "← Voltar para a revisão"}
+          {podeEditar ? "← Editar dados do intake" : acesso.daEquipe ? "← Ver dados do processo" : "← Voltar para a revisão"}
         </Link>
         <Link
           href={`/processos/${processoId}/documentos`}
@@ -128,22 +125,24 @@ export default async function ResultadoPage({
         </h1>
       </div>
 
+      {acesso.daEquipe && !acesso.podeEditar && <SomenteLeituraBanner />}
+
       {!resultado ? (
         <Reveal>
           <ResultadoVazio
             processoId={processoId}
             nomeEmpresa={processo.nome_empresa}
             pendencias={pendencias}
-            podeGerar={souDono}
+            podeGerar={podeEditar}
           />
         </Reveal>
       ) : (
         <div className="flex flex-col gap-8">
-          {resultadoLegado && <ResultadoLegadoBanner processoId={processoId} podeRecalcular={souDono} />}
+          {resultadoLegado && <ResultadoLegadoBanner processoId={processoId} podeRecalcular={podeEditar} />}
           {!resultadoLegado && resultadoDesatualizado && (
-            <ResultadoDesatualizadoBanner processoId={processoId} podeRecalcular={souDono} />
+            <ResultadoDesatualizadoBanner processoId={processoId} podeRecalcular={podeEditar} />
           )}
-          {souDono && (
+          {acesso.daEquipe && (
             <ValidacoesBanner profissionais={profissionais} resultadoAtualizadoEm={resultadoAtualizadoEm} />
           )}
 
@@ -175,7 +174,7 @@ export default async function ResultadoPage({
                 <h3 className="mb-3 text-sm font-semibold text-ink dark:text-zinc-50">
                   O que ainda falta
                 </h3>
-                <PendenciasProntidao processoId={processoId} prontidao={prontidaoAoVivo} podeEditar={souDono} />
+                <PendenciasProntidao processoId={processoId} prontidao={prontidaoAoVivo} podeEditar={podeEditar} />
               </div>
             </section>
           </Reveal>
@@ -191,7 +190,7 @@ export default async function ResultadoPage({
               <h2 className="mb-3 text-lg font-semibold text-ink dark:text-zinc-50">
                 Análise Estratégica
               </h2>
-              <AnaliseIaCards analiseIA={resultado.analiseIA} processoId={processoId} podeRecalcular={souDono} />
+              <AnaliseIaCards analiseIA={resultado.analiseIA} processoId={processoId} podeRecalcular={podeEditar} />
             </section>
           </Reveal>
 
@@ -217,7 +216,7 @@ export default async function ResultadoPage({
             {DISCLAIMER_OFICIAL}
           </p>
 
-          {souDono && (
+          {podeEditar && (
             <div className="print:hidden flex flex-col items-center gap-2 border-t border-zinc-100 pt-6 dark:border-zinc-800">
               {pendencias.length > 0 ? (
                 <>
@@ -247,7 +246,7 @@ export default async function ResultadoPage({
         </div>
       )}
 
-      {souDono && (
+      {podeEditar && (
         <Reveal delayMs={200}>
           <ProfissionaisConvidados
             processoId={processoId}

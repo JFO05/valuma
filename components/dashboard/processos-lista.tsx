@@ -23,6 +23,8 @@ export interface ProcessoResumo {
   resultadoDesatualizado: boolean;
   valuationFinal: number | null;
   indiceGeral: number | null;
+  /** Sem contrato vigente para este processo (RG-94/RG-95): sem editar nem excluir. */
+  somenteLeitura: boolean;
 }
 
 /**
@@ -90,7 +92,9 @@ export function ProcessosLista({ processos }: { processos: ProcessoResumo[] }) {
           // acessível de mais um jeito.
           const destino = processo.temResultado
             ? `/processos/${processo.id}/resultado`
-            : `/intake/${processo.id}/perfil`;
+            : processo.somenteLeitura
+              ? `/processos/${processo.id}/revisao`
+              : `/intake/${processo.id}/perfil`;
 
           return (
             <li
@@ -117,6 +121,7 @@ export function ProcessosLista({ processos }: { processos: ProcessoResumo[] }) {
                     {processo.resultadoDesatualizado && (
                       <Badge variante="atencao">Desatualizado</Badge>
                     )}
+                    {processo.somenteLeitura && <Badge>Somente leitura</Badge>}
                     {!processo.completo && (
                       <span className="text-xs text-zinc-500">
                         {processo.preenchidas} de {FASES_INTAKE.length} etapas
@@ -163,19 +168,27 @@ export function ProcessosLista({ processos }: { processos: ProcessoResumo[] }) {
                 <Menu
                   label={`Mais ações de ${processo.nomeEmpresa}`}
                   itens={[
-                    {
-                      label: processo.temResultado ? "Editar dados" : "Continuar preenchimento",
-                      href: `/intake/${processo.id}/perfil`,
-                    },
+                    ...(processo.somenteLeitura
+                      ? [{ label: "Ver dados", href: `/processos/${processo.id}/revisao` }]
+                      : [
+                          {
+                            label: processo.temResultado ? "Editar dados" : "Continuar preenchimento",
+                            href: `/intake/${processo.id}/perfil`,
+                          },
+                        ]),
                     ...(processo.temResultado
                       ? [{ label: "Ver resultado", href: `/processos/${processo.id}/resultado` }]
                       : []),
                     { label: "Documentos de M&A", href: `/processos/${processo.id}/documentos` },
-                    {
-                      label: "Excluir processo",
-                      destrutivo: true,
-                      onClick: () => handleExcluir(processo),
-                    },
+                    ...(processo.somenteLeitura
+                      ? []
+                      : [
+                          {
+                            label: "Excluir processo",
+                            destrutivo: true,
+                            onClick: () => handleExcluir(processo),
+                          },
+                        ]),
                   ]}
                 />
               </div>

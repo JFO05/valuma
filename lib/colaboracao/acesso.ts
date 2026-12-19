@@ -4,6 +4,7 @@ import {
   type PapelProfissional,
   type StatusValidacao,
 } from "@/lib/colaboracao/schema";
+import { podeEditarProcesso, podeLerComoEquipe } from "@/lib/contratos/servidor";
 
 export interface MeuConvite {
   id: string;
@@ -18,8 +19,11 @@ export interface MeuConvite {
 
 export interface AcessoProcesso {
   processo: { id: string; nome_empresa: string };
-  souDono: boolean;
-  /** Convites ativos do usuário logado neste processo (vazio para o dono). */
+  /** Membro de contrato vigente do processo (RG-93): edita, gera e usa a IA. */
+  podeEditar: boolean;
+  /** Quem criou o processo ou membro do contrato dele, vigente ou não (RG-92/RG-94/RG-95). */
+  daEquipe: boolean;
+  /** Convites ativos do usuário logado neste processo (vazio para a equipe). */
   meusConvites: MeuConvite[];
 }
 
@@ -46,9 +50,9 @@ function mapValidacao(row: ValidacaoRow | null): MeuConvite["validacao"] {
 }
 
 /**
- * Quem é o usuário logado em relação a um processo (RG-79). `null` quando a
- * RLS não deixa enxergar o processo (não existe, não é dono nem colaborador
- * ativo com e-mail confirmado).
+ * Quem é o usuário logado em relação a um processo (RG-79, RG-92 a RG-95).
+ * `null` quando a RLS não deixa enxergar o processo. As permissões vêm das
+ * funções SQL pode_editar_processo/pode_ler_processo, a mesma regra da RLS.
  */
 export async function carregarAcessoProcesso(
   supabase: SupabaseClient,
@@ -57,15 +61,20 @@ export async function carregarAcessoProcesso(
 ): Promise<AcessoProcesso | null> {
   const { data: processo, error } = await supabase
     .from("processos")
-    .select("id, nome_empresa, user_id")
+    .select("id, nome_empresa")
     .eq("id", processoId)
     .maybeSingle();
 
   if (error || !processo) return null;
 
-  const souDono = processo.user_id === user.id;
-  if (souDono || !user.email) {
-    return { processo: { id: processo.id, nome_empresa: processo.nome_empresa }, souDono, meusConvites: [] };
+  const [podeEditar, daEquipe] = await Promise.all([
+    podeEditarProcesso(supabase, processoId),
+    podeLerComoEquipe(supabase, processoId),
+  ]);
+  const base = { processo: { id: processo.id, nome_empresa: processo.nome_empresa }, podeEditar, daEquipe };
+
+  if (daEquipe || !user.email) {
+    return { ...base, meusConvites: [] };
   }
 
   const { data: convites, error: convitesError } = await supabase
@@ -80,8 +89,7 @@ export async function carregarAcessoProcesso(
   }
 
   return {
-    processo: { id: processo.id, nome_empresa: processo.nome_empresa },
-    souDono: false,
+    ...base,
     meusConvites: (convites ?? []).map((c) => ({
       id: c.id,
       papel: c.papel as PapelProfissional,

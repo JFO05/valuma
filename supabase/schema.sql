@@ -843,3 +843,306 @@ create policy "validacoes_documentos_update_colaborador" on public.validacoes_do
   for update to authenticated
   using (public.sou_o_colaborador_do_documento(colaborador_id, documento_id, processo_id))
   with check (public.sou_o_colaborador_do_documento(colaborador_id, documento_id, processo_id));
+
+-- =============================================================================
+-- MIGRAÇÃO: V6 — Acesso por contrato de serviço (RG-92 a RG-99)
+-- =============================================================================
+-- O ValuM&A é vendido por contrato de prestação de serviço (mensalidade por
+-- período, cobrada fora do app). Ler um processo: quem o criou (legado),
+-- membro do contrato do processo (vigente ou não — fim de contrato vira
+-- leitura) ou profissional convidado ativo (V4). Editar/gerar/usar IA: só
+-- membro de contrato VIGENTE. Datas no fuso de São Paulo (mesmo critério de
+-- lib/contratos/vigencia.ts). Reversão das policies: script separado, com as
+-- expressões anteriores lidas de pg_policies.
+
+create table public.contratos (
+  id uuid primary key default gen_random_uuid(),
+  cliente_nome text not null check (length(trim(cliente_nome)) > 0),
+  tipo text not null check (tipo in ('empresa', 'escritorio')),
+  inicio date not null,
+  fim date not null,
+  status text not null default 'ativo' check (status in ('ativo', 'suspenso', 'encerrado')),
+  limite_ia_mensal integer not null default 100 check (limite_ia_mensal >= 0),
+  observacoes text not null default '',
+  criado_em timestamptz not null default now(),
+  constraint contratos_periodo_valido check (fim >= inicio)
+);
+
+comment on table public.contratos is 'Contrato de prestação de serviço com um cliente (RG-92). Sem exclusão: encerrar = status encerrado (vira somente leitura, RG-94).';
+
+create table public.contrato_membros (
+  id uuid primary key default gen_random_uuid(),
+  contrato_id uuid not null references public.contratos (id) on delete cascade,
+  email text not null check (email = lower(trim(email)) and email <> ''),
+  criado_em timestamptz not null default now(),
+  removido_em timestamptz
+);
+
+comment on table public.contrato_membros is 'Pessoas (por e-mail confirmado) com acesso pelo contrato (RG-92). Uma pessoa pertence a no máximo um contrato ao mesmo tempo (RG-98).';
+
+create unique index contrato_membros_email_ativo on public.contrato_membros (email) where removido_em is null;
+create index contrato_membros_contrato_id_idx on public.contrato_membros (contrato_id);
+
+create table public.administradores (
+  email text primary key check (email = lower(trim(email)))
+);
+
+comment on table public.administradores is 'Administradores da plataforma (RG-97) — gerenciam contratos, membros e veem o uso.';
+
+insert into public.administradores (email) values ('jjoliveirafag@gmail.com');
+
+alter table public.processos add column contrato_id uuid references public.contratos (id) on delete restrict;
+create index processos_contrato_id_idx on public.processos (contrato_id);
+
+comment on column public.processos.contrato_id is 'Contrato a que o processo pertence (RG-92). NULL = processo legado, anterior à V6: só leitura para quem o criou até o admin vinculá-lo (RG-95).';
+
+create table public.uso_ia (
+  id uuid primary key default gen_random_uuid(),
+  contrato_id uuid not null references public.contratos (id) on delete cascade,
+  processo_id uuid references public.processos (id) on delete set null,
+  user_id uuid references public.users (id) on delete set null,
+  tipo text not null check (tipo in ('resultado', 'teaser', 'im', 'chat')),
+  criado_em timestamptz not null default now()
+);
+
+comment on table public.uso_ia is 'Cada chamada à IA, registrada ANTES da chamada por registrar_uso_ia (RG-96) — base do limite mensal e do relatório de uso.';
+
+create index uso_ia_contrato_criado_idx on public.uso_ia (contrato_id, criado_em);
+
+-- Funções (security definer, sem EXECUTE para anon — padrão da V4).
+
+create function public.sou_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.administradores a where a.email = public.meu_email_confirmado());
+$$;
+
+create function public.sou_membro_do_contrato(p_contrato_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.contrato_membros m
+    where m.contrato_id = p_contrato_id
+      and m.removido_em is null
+      and m.email = public.meu_email_confirmado()
+  );
+$$;
+
+create function public.contrato_vigente(p_contrato_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.contratos c
+    where c.id = p_contrato_id
+      and c.status = 'ativo'
+      and (now() at time zone 'America/Sao_Paulo')::date between c.inicio and c.fim
+  );
+$$;
+
+create function public.meu_contrato_vigente()
+returns uuid language sql stable security definer set search_path = public as $$
+  select m.contrato_id from public.contrato_membros m
+  where m.removido_em is null
+    and m.email = public.meu_email_confirmado()
+    and public.contrato_vigente(m.contrato_id)
+  limit 1;
+$$;
+
+create function public.pode_ler_processo(p_processo_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.processos p
+    where p.id = p_processo_id
+      and (p.user_id = auth.uid()
+           or (p.contrato_id is not null and public.sou_membro_do_contrato(p.contrato_id)))
+  );
+$$;
+
+create function public.pode_editar_processo(p_processo_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.processos p
+    where p.id = p_processo_id
+      and p.contrato_id is not null
+      and public.sou_membro_do_contrato(p.contrato_id)
+      and public.contrato_vigente(p.contrato_id)
+  );
+$$;
+
+-- Variantes por texto para storage.objects (primeiro segmento do path).
+create function public.pode_ler_pasta(p_pasta text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.processos p where p.id::text = p_pasta and public.pode_ler_processo(p.id));
+$$;
+
+create function public.pode_editar_pasta(p_pasta text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.processos p where p.id::text = p_pasta and public.pode_editar_processo(p.id));
+$$;
+
+-- RG-96: confere vigência e limite do mês e registra o uso ANTES da chamada
+-- à IA. A linha do contrato fica travada até o fim da transação, para duas
+-- chamadas simultâneas não passarem juntas do limite.
+create function public.registrar_uso_ia(p_processo_id uuid, p_tipo text)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_contrato uuid;
+  v_limite integer;
+  v_usado integer;
+begin
+  if p_tipo not in ('resultado', 'teaser', 'im', 'chat') then
+    raise exception 'tipo de uso inválido: %', p_tipo;
+  end if;
+
+  select p.contrato_id into v_contrato from public.processos p where p.id = p_processo_id;
+  if v_contrato is null then
+    return 'sem_contrato';
+  end if;
+
+  if not (public.pode_editar_processo(p_processo_id)
+          or (p_tipo = 'chat' and public.sou_colaborador_ativo(p_processo_id))) then
+    return 'sem_permissao';
+  end if;
+
+  if not public.contrato_vigente(v_contrato) then
+    return 'sem_contrato';
+  end if;
+
+  select c.limite_ia_mensal into v_limite from public.contratos c where c.id = v_contrato for update;
+
+  select count(*) into v_usado from public.uso_ia u
+  where u.contrato_id = v_contrato
+    and u.criado_em >= (date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo');
+
+  if v_usado >= v_limite then
+    return 'limite_atingido';
+  end if;
+
+  insert into public.uso_ia (contrato_id, processo_id, user_id, tipo)
+  values (v_contrato, p_processo_id, auth.uid(), p_tipo);
+
+  return 'ok';
+end;
+$$;
+
+-- RG-95: só o admin vincula ao contrato os processos legados de uma pessoa.
+create function public.admin_vincular_processos(p_email text, p_contrato_id uuid)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  v_total integer;
+begin
+  if not public.sou_admin() then
+    raise exception 'apenas administradores podem vincular processos';
+  end if;
+
+  update public.processos p
+  set contrato_id = p_contrato_id
+  where p.contrato_id is null
+    and p.user_id in (select u.id from auth.users u where lower(u.email) = lower(trim(p_email)));
+
+  get diagnostics v_total = row_count;
+  return v_total;
+end;
+$$;
+
+revoke execute on function public.sou_admin() from public, anon;
+revoke execute on function public.sou_membro_do_contrato(uuid) from public, anon;
+revoke execute on function public.contrato_vigente(uuid) from public, anon;
+revoke execute on function public.meu_contrato_vigente() from public, anon;
+revoke execute on function public.pode_ler_processo(uuid) from public, anon;
+revoke execute on function public.pode_editar_processo(uuid) from public, anon;
+revoke execute on function public.pode_ler_pasta(text) from public, anon;
+revoke execute on function public.pode_editar_pasta(text) from public, anon;
+revoke execute on function public.registrar_uso_ia(uuid, text) from public, anon;
+revoke execute on function public.admin_vincular_processos(text, uuid) from public, anon;
+
+grant execute on function public.sou_admin() to authenticated;
+grant execute on function public.sou_membro_do_contrato(uuid) to authenticated;
+grant execute on function public.contrato_vigente(uuid) to authenticated;
+grant execute on function public.meu_contrato_vigente() to authenticated;
+grant execute on function public.pode_ler_processo(uuid) to authenticated;
+grant execute on function public.pode_editar_processo(uuid) to authenticated;
+grant execute on function public.pode_ler_pasta(text) to authenticated;
+grant execute on function public.pode_editar_pasta(text) to authenticated;
+grant execute on function public.registrar_uso_ia(uuid, text) to authenticated;
+grant execute on function public.admin_vincular_processos(text, uuid) to authenticated;
+
+-- RLS das tabelas novas.
+
+alter table public.contratos enable row level security;
+create policy "contratos_select" on public.contratos for select to authenticated
+  using (public.sou_admin() or public.sou_membro_do_contrato(id));
+create policy "contratos_insert_admin" on public.contratos for insert to authenticated
+  with check (public.sou_admin());
+create policy "contratos_update_admin" on public.contratos for update to authenticated
+  using (public.sou_admin()) with check (public.sou_admin());
+
+alter table public.contrato_membros enable row level security;
+create policy "contrato_membros_select" on public.contrato_membros for select to authenticated
+  using (public.sou_admin() or public.sou_membro_do_contrato(contrato_id));
+create policy "contrato_membros_insert_admin" on public.contrato_membros for insert to authenticated
+  with check (public.sou_admin());
+create policy "contrato_membros_update_admin" on public.contrato_membros for update to authenticated
+  using (public.sou_admin()) with check (public.sou_admin());
+
+alter table public.administradores enable row level security;
+create policy "administradores_select_admin" on public.administradores for select to authenticated
+  using (public.sou_admin());
+
+alter table public.uso_ia enable row level security;
+create policy "uso_ia_select" on public.uso_ia for select to authenticated
+  using (public.sou_admin() or public.sou_membro_do_contrato(contrato_id));
+-- Sem policy de insert: uso só entra por registrar_uso_ia.
+
+-- Reescrita das policies existentes: dono -> contrato (RG-92 a RG-95).
+
+alter policy "processos_select_own" on public.processos using (public.pode_ler_processo(id));
+alter policy "processos_insert_own" on public.processos
+  with check (user_id = auth.uid() and contrato_id is not null and contrato_id = public.meu_contrato_vigente());
+alter policy "processos_update_own" on public.processos
+  using (public.pode_editar_processo(id)) with check (public.pode_editar_processo(id));
+alter policy "processos_delete_own" on public.processos using (public.pode_editar_processo(id));
+
+-- contrato_id e user_id só mudam via admin_vincular_processos.
+revoke update on public.processos from authenticated, anon;
+grant update (nome_empresa, status, updated_at) on public.processos to authenticated;
+
+alter policy "partners_select_own" on public.partners using (public.pode_ler_processo(processo_id));
+alter policy "partners_insert_own" on public.partners with check (public.pode_editar_processo(processo_id));
+alter policy "partners_update_own" on public.partners
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+alter policy "partners_delete_own" on public.partners using (public.pode_editar_processo(processo_id));
+
+alter policy "intake_data_select_own" on public.intake_data using (public.pode_ler_processo(processo_id));
+alter policy "intake_data_insert_own" on public.intake_data with check (public.pode_editar_processo(processo_id));
+alter policy "intake_data_update_own" on public.intake_data
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+alter policy "intake_data_delete_own" on public.intake_data using (public.pode_editar_processo(processo_id));
+
+alter policy "resultados_select_own" on public.resultados using (public.pode_ler_processo(processo_id));
+alter policy "resultados_insert_own" on public.resultados with check (public.pode_editar_processo(processo_id));
+alter policy "resultados_update_own" on public.resultados
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+alter policy "resultados_delete_own" on public.resultados using (public.pode_editar_processo(processo_id));
+
+alter policy "documentos_intake_select_own" on storage.objects
+  using (bucket_id = 'documentos-intake' and public.pode_ler_pasta((storage.foldername(name))[1]));
+alter policy "documentos_intake_insert_own" on storage.objects
+  with check (bucket_id = 'documentos-intake' and public.pode_editar_pasta((storage.foldername(name))[1]));
+alter policy "documentos_intake_update_own" on storage.objects
+  using (bucket_id = 'documentos-intake' and public.pode_editar_pasta((storage.foldername(name))[1]))
+  with check (bucket_id = 'documentos-intake' and public.pode_editar_pasta((storage.foldername(name))[1]));
+alter policy "documentos_intake_delete_own" on storage.objects
+  using (bucket_id = 'documentos-intake' and public.pode_editar_pasta((storage.foldername(name))[1]));
+
+alter policy "colaboradores_select_dono" on public.colaboradores_processo using (public.pode_ler_processo(processo_id));
+alter policy "colaboradores_insert_dono" on public.colaboradores_processo with check (public.pode_editar_processo(processo_id));
+alter policy "colaboradores_update_dono" on public.colaboradores_processo
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+
+alter policy "validacoes_select_dono" on public.validacoes_profissionais using (public.pode_ler_processo(processo_id));
+
+alter policy "documentos_gerados_select_dono" on public.documentos_gerados using (public.pode_ler_processo(processo_id));
+alter policy "documentos_gerados_insert_dono" on public.documentos_gerados with check (public.pode_editar_processo(processo_id));
+alter policy "documentos_gerados_update_dono" on public.documentos_gerados
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+alter policy "documentos_gerados_delete_dono" on public.documentos_gerados using (public.pode_editar_processo(processo_id));
+
+alter policy "validacoes_documentos_select_dono" on public.validacoes_documentos using (public.pode_ler_processo(processo_id));

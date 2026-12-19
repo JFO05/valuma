@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { MENSAGEM_SEM_CONTRATO, podeEditarProcesso } from "@/lib/contratos/servidor";
 import { BUCKET_DOCUMENTOS } from "@/lib/intake/schema-documentos";
 
 type ExcluirProcessoResult = { success: true } | { success: false; error: string };
@@ -31,18 +32,11 @@ export async function excluirProcesso(processoId: string): Promise<ExcluirProces
     return { success: false, error: "Sessão expirada. Faça login novamente." };
   }
 
-  // Profissional convidado (RG-79) também lê o processo e lista seus
-  // arquivos pela RLS — exclusão é só do dono, confirmada antes de tocar
-  // no Storage.
-  const { data: processo } = await supabase
-    .from("processos")
-    .select("id")
-    .eq("id", processoId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!processo) {
-    return { success: false, error: "Só o responsável pelo processo pode excluí-lo." };
+  // Quem só lê o processo (profissional convidado, equipe sem contrato
+  // vigente) também lista seus arquivos pela RLS — exclusão exige contrato
+  // vigente (RG-93), confirmado antes de tocar no Storage.
+  if (!(await podeEditarProcesso(supabase, processoId))) {
+    return { success: false, error: MENSAGEM_SEM_CONTRATO };
   }
 
   const { data: arquivos, error: listError } = await supabase.storage
@@ -64,8 +58,8 @@ export async function excluirProcesso(processoId: string): Promise<ExcluirProces
     }
   }
 
-  // RLS (processos_delete_own) garante que só o dono consegue apagar —
-  // confirmado aqui pelo próprio filtro .eq, sem checagem extra.
+  // RLS (processos_delete_own) exige contrato vigente — a mesma regra
+  // checada acima.
   const { error: deleteError } = await supabase
     .from("processos")
     .delete()

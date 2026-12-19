@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { MENSAGEM_SEM_CONTRATO, podeEditarProcesso } from "@/lib/contratos/servidor";
 import {
   conviteSchema,
   normalizarEmail,
@@ -39,14 +40,9 @@ export async function convidarProfissional(
     return { success: false, error: convite.error.issues[0]?.message ?? "Dados do convite inválidos." };
   }
 
-  const { data: processo } = await supabase
-    .from("processos")
-    .select("id")
-    .eq("id", processoId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!processo) return { success: false, error: "Só o responsável pelo processo pode convidar profissionais." };
+  if (!(await podeEditarProcesso(supabase, processoId))) {
+    return { success: false, error: MENSAGEM_SEM_CONTRATO };
+  }
 
   if (user.email && normalizarEmail(user.email) === convite.data.email) {
     return { success: false, error: "Você não pode convidar o seu próprio e-mail." };

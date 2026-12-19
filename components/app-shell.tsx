@@ -21,10 +21,13 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 export function AppShell({
   email,
   nomeCompleto,
+  ehAdmin = false,
   children,
 }: {
   email?: string | null;
   nomeCompleto?: string | null;
+  /** Administrador da plataforma (RG-97): mostra o atalho para /admin. */
+  ehAdmin?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -35,6 +38,14 @@ export function AppShell({
         </Link>
 
         <div className="flex items-center gap-2">
+          {ehAdmin && (
+            <Link
+              href="/admin"
+              className="rounded-full px-3 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:text-ink dark:text-zinc-400 dark:hover:text-zinc-50"
+            >
+              Administração
+            </Link>
+          )}
           <ThemeToggle />
           {email && <PerfilMenu email={email} nomeCompleto={nomeCompleto ?? null} />}
         </div>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { MENSAGEM_SEM_CONTRATO, podeEditarProcesso } from "@/lib/contratos/servidor";
 import { validacaoSchema } from "@/lib/colaboracao/schema";
 import { isTipoDocumento, secoesDeTexto, type SecaoTexto } from "@/lib/documentos/tipos";
 
@@ -31,13 +32,9 @@ export async function salvarDocumento(
   } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Sessão expirada. Faça login novamente." };
 
-  const { data: processo } = await supabase
-    .from("processos")
-    .select("id")
-    .eq("id", processoId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (!processo) return { success: false, error: "Só o responsável pelo processo pode editar documentos." };
+  if (!(await podeEditarProcesso(supabase, processoId))) {
+    return { success: false, error: MENSAGEM_SEM_CONTRATO };
+  }
 
   const secoes: SecaoTexto[] = secoesDeTexto(tipo).map((definicao) => ({
     chave: definicao.chave,

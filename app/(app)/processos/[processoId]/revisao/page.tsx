@@ -8,6 +8,7 @@ import { IntakeResumo } from "@/components/colaboracao/intake-resumo";
 import { DocumentosRevisao } from "@/components/colaboracao/documentos-revisao";
 import { ValidacaoForm } from "@/components/colaboracao/validacao-form";
 import { Reveal } from "@/components/ui/reveal";
+import { SomenteLeituraBanner } from "@/components/contratos/somente-leitura-banner";
 
 const linkClass =
   "flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:border-accent/50 hover:text-accent dark:border-zinc-700 dark:text-zinc-300";
@@ -65,11 +66,13 @@ export default async function RevisaoPage({
           Revisão profissional
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          {acesso.souDono
-            ? "Esta é a visão somente leitura que os profissionais convidados por você enxergam."
+          {acesso.daEquipe
+            ? "Esta é a visão somente leitura que os profissionais convidados enxergam."
             : `Você foi convidado para revisar este processo como ${papeis}. O acesso é somente leitura.`}
         </p>
       </div>
+
+      {acesso.daEquipe && !acesso.podeEditar && <SomenteLeituraBanner />}
 
       {acesso.meusConvites.map((convite) => (
         <Reveal key={convite.id}>

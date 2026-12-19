@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { podeEditarProcesso } from "@/lib/contratos/servidor";
 import { FASE_LABELS, isFaseIntake, type FaseIntake } from "@/lib/intake/fases";
 import { consolidarDadosProcesso } from "@/lib/valuation/consolidar";
 import { verificarCamposObrigatorios } from "@/lib/valuation/campos-obrigatorios";
@@ -35,11 +36,11 @@ export default async function IntakeFasePage({
     redirect("/login");
   }
 
-  // A RLS só devolve o processo se ele existir E pertencer ao usuário logado
-  // — por isso um 404 aqui cobre "não existe" e "não é seu" sem distinguir.
+  // A RLS só devolve o processo para quem pode lê-lo — por isso um 404 aqui
+  // cobre "não existe" e "sem acesso" sem distinguir.
   const { data: processo, error: processoError } = await supabase
     .from("processos")
-    .select("id, nome_empresa, user_id")
+    .select("id, nome_empresa")
     .eq("id", processoId)
     .maybeSingle();
 
@@ -47,9 +48,10 @@ export default async function IntakeFasePage({
     notFound();
   }
 
-  // Profissional convidado (RG-79) enxerga o processo pela RLS, mas nunca
-  // edita o intake — vai para a visão somente leitura.
-  if (processo.user_id !== user.id) {
+  // Só membro de contrato vigente edita o intake (RG-93). Profissional
+  // convidado (RG-79) e equipe sem contrato vigente (RG-94/RG-95) vão para a
+  // visão somente leitura.
+  if (!(await podeEditarProcesso(supabase, processoId))) {
     redirect(`/processos/${processoId}/revisao`);
   }
 

@@ -54,7 +54,15 @@ export function ChatAssistente({ processoId }: { processoId: string }) {
       });
 
       if (!response.ok || !response.body) {
-        throw new Error(await response.text());
+        const texto = await response.text();
+        // Sem contrato vigente ou limite do mês atingido (RG-93/RG-96): a
+        // mensagem do servidor já explica o que fazer.
+        if (response.status === 403 || response.status === 429) {
+          setErro(texto);
+          setMensagens((atual) => atual.slice(0, -1));
+          return;
+        }
+        throw new Error(texto);
       }
 
       const reader = response.body.getReader();

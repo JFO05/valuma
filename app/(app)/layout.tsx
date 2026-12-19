@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/app-shell";
+import { souAdmin } from "@/lib/contratos/servidor";
 
 /**
  * Layout compartilhado por /dashboard, /intake e /processos — o "grupo" de
@@ -26,14 +27,13 @@ export default async function AppLayout({
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("users")
-    .select("nome_completo")
-    .eq("id", user.id)
-    .single();
+  const [{ data: profile }, ehAdmin] = await Promise.all([
+    supabase.from("users").select("nome_completo").eq("id", user.id).single(),
+    souAdmin(supabase),
+  ]);
 
   return (
-    <AppShell email={user.email} nomeCompleto={profile?.nome_completo ?? null}>
+    <AppShell email={user.email} nomeCompleto={profile?.nome_completo ?? null} ehAdmin={ehAdmin}>
       {children}
     </AppShell>
   );

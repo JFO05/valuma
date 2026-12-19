@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { MENSAGEM_SEM_CONTRATO, podeEditarProcesso, registrarUsoIa } from "@/lib/contratos/servidor";
 import { consolidarDadosProcesso } from "@/lib/valuation/consolidar";
 import { calcularValuation } from "@/lib/valuation/calcular";
 import { calcularProntidao } from "@/lib/prontidao/checklist";
@@ -30,7 +31,7 @@ export async function POST(
   // para devolver um 404 claro em vez de deixar o restante falhar calado.
   const { data: processo, error: processoError } = await supabase
     .from("processos")
-    .select("id, user_id")
+    .select("id")
     .eq("id", processoId)
     .maybeSingle();
 
@@ -41,13 +42,10 @@ export async function POST(
     );
   }
 
-  // Profissional convidado (RG-79) lê o processo, mas só o dono gera ou
-  // recalcula — checado antes de qualquer cálculo ou chamada de IA.
-  if (processo.user_id !== user.id) {
-    return NextResponse.json(
-      { error: "Só o responsável pelo processo pode gerar ou recalcular o resultado." },
-      { status: 403 },
-    );
+  // Só membro de contrato vigente gera ou recalcula (RG-93) — checado antes
+  // de qualquer cálculo ou chamada de IA.
+  if (!(await podeEditarProcesso(supabase, processoId))) {
+    return NextResponse.json({ error: MENSAGEM_SEM_CONTRATO }, { status: 403 });
   }
 
   const dados = await consolidarDadosProcesso(processoId);
@@ -85,6 +83,13 @@ export async function POST(
       },
       { status: 422 },
     );
+  }
+
+  // RG-96: o uso da IA é registrado (e o limite do mês conferido) antes da
+  // chamada — sem saldo, nada é calculado nem cobrado.
+  const uso = await registrarUsoIa(supabase, processoId, "resultado");
+  if (!uso.ok) {
+    return NextResponse.json({ error: uso.error }, { status: uso.status });
   }
 
   const valuation = calcularValuation(dados, configuracaoCalculo);

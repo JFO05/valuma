@@ -9,6 +9,9 @@ import {
   type ProcessoCompartilhado,
 } from "@/components/colaboracao/processos-compartilhados-lista";
 import { Reveal } from "@/components/ui/reveal";
+import { PainelContrato } from "@/components/contratos/painel-contrato";
+import { carregarMeuContrato } from "@/lib/contratos/servidor";
+import { hojeEmSaoPaulo, situacaoContrato } from "@/lib/contratos/vigencia";
 import {
   normalizarEmail,
   type PapelProfissional,
@@ -32,13 +35,20 @@ export default async function DashboardPage() {
     .eq("id", user.id)
     .single();
 
-  // Filtro explícito de dono: desde o portal do contador/advogado (RG-79) a
-  // RLS de processos também libera leitura para colaboradores — sem este
-  // filtro, processos compartilhados apareceriam aqui com ações de dono.
+  const meuContrato = await carregarMeuContrato(supabase, user.email);
+  const situacao = meuContrato ? situacaoContrato(meuContrato, hojeEmSaoPaulo()) : null;
+  const contratoVigente = situacao === "vigente";
+
+  // "Meus processos" = criados por mim ou do meu contrato (RG-92). Filtro
+  // explícito porque a RLS também libera leitura para profissionais
+  // convidados (RG-79) — esses ficam em "Compartilhados comigo".
+  const filtroEquipe = meuContrato
+    ? `user_id.eq.${user.id},contrato_id.eq.${meuContrato.id}`
+    : `user_id.eq.${user.id}`;
   const { data: processos } = await supabase
     .from("processos")
-    .select("id, nome_empresa, status, created_at, updated_at")
-    .eq("user_id", user.id)
+    .select("id, nome_empresa, status, created_at, updated_at, contrato_id")
+    .or(filtroEquipe)
     .order("created_at", { ascending: false });
 
   const { data: convitesRows, error: convitesError } = user.email
@@ -156,6 +166,9 @@ export default async function DashboardPage() {
       ),
       valuationFinal: resultado?.valuation_final ?? null,
       indiceGeral: resultado?.score_total ?? null,
+      // Editável só se pertence ao meu contrato e ele está vigente (RG-93);
+      // processo legado ou de contrato fora de vigência fica só leitura.
+      somenteLeitura: !(contratoVigente && meuContrato !== null && processo.contrato_id === meuContrato.id),
     };
   });
 
@@ -187,15 +200,21 @@ export default async function DashboardPage() {
           Bem-vindo, {nomeParaSaudacao}!
         </h1>
 
-        <Link
-          href="/intake"
-          className="group mt-3 flex items-center gap-3 rounded-full bg-ink py-1.5 pl-6 pr-1.5 text-sm font-medium text-white transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] dark:bg-white dark:text-black"
-        >
-          Nova avaliação
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 dark:bg-black/10">
-            +
-          </span>
-        </Link>
+        {contratoVigente && (
+          <Link
+            href="/intake"
+            className="group mt-3 flex items-center gap-3 rounded-full bg-ink py-1.5 pl-6 pr-1.5 text-sm font-medium text-white transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] dark:bg-white dark:text-black"
+          >
+            Nova avaliação
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 dark:bg-black/10">
+              +
+            </span>
+          </Link>
+        )}
+      </Reveal>
+
+      <Reveal delayMs={60}>
+        <PainelContrato contrato={meuContrato} situacao={situacao} />
       </Reveal>
 
       <Reveal delayMs={100} className="flex flex-col gap-4">
