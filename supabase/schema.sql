@@ -697,3 +697,34 @@ create policy "validacoes_update_colaborador" on public.validacoes_profissionais
   for update
   using (public.sou_o_colaborador(colaborador_id, processo_id))
   with check (public.sou_o_colaborador(colaborador_id, processo_id));
+
+-- Endurecimento (advisor de segurança do Supabase): as funções acima não
+-- podem ser chamadas por anon via /rest/v1/rpc, e as policies de
+-- colaborador só se aplicam a usuários autenticados — anon nunca avalia
+-- essas policies, então não precisa de EXECUTE. authenticated continua com
+-- EXECUTE porque as policies rodam com o papel de quem consulta; cada
+-- função só responde sobre o próprio usuário logado.
+
+revoke execute on function public.meu_email_confirmado() from public, anon;
+revoke execute on function public.sou_dono_processo(uuid) from public, anon;
+revoke execute on function public.sou_colaborador_ativo(uuid) from public, anon;
+revoke execute on function public.sou_colaborador_ativo_pasta(text) from public, anon;
+revoke execute on function public.sou_o_colaborador(uuid, uuid) from public, anon;
+
+grant execute on function public.meu_email_confirmado() to authenticated;
+grant execute on function public.sou_dono_processo(uuid) to authenticated;
+grant execute on function public.sou_colaborador_ativo(uuid) to authenticated;
+grant execute on function public.sou_colaborador_ativo_pasta(text) to authenticated;
+grant execute on function public.sou_o_colaborador(uuid, uuid) to authenticated;
+
+alter policy "processos_select_colaborador" on public.processos to authenticated;
+alter policy "intake_data_select_colaborador" on public.intake_data to authenticated;
+alter policy "resultados_select_colaborador" on public.resultados to authenticated;
+alter policy "colaboradores_select_dono" on public.colaboradores_processo to authenticated;
+alter policy "colaboradores_insert_dono" on public.colaboradores_processo to authenticated;
+alter policy "colaboradores_update_dono" on public.colaboradores_processo to authenticated;
+alter policy "colaboradores_select_proprio" on public.colaboradores_processo to authenticated;
+alter policy "validacoes_select_dono" on public.validacoes_profissionais to authenticated;
+alter policy "validacoes_select_colaborador" on public.validacoes_profissionais to authenticated;
+alter policy "validacoes_insert_colaborador" on public.validacoes_profissionais to authenticated;
+alter policy "validacoes_update_colaborador" on public.validacoes_profissionais to authenticated;
