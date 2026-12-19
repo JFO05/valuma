@@ -13,6 +13,8 @@ import {
 } from "@/lib/contratos/vigencia";
 import { Badge } from "@/components/ui/badge";
 import { ContratoForm } from "@/components/admin/contrato-form";
+import { SolicitacoesLista } from "@/components/admin/solicitacoes-lista";
+import { listarSolicitacoes } from "@/lib/comercial/admin";
 
 /** Área de administração: contratos de serviço e uso (RG-97). */
 export default async function AdminPage() {
@@ -23,15 +25,24 @@ export default async function AdminPage() {
   if (!user) redirect("/login");
   if (!(await souAdmin(supabase))) notFound();
 
-  const contratos = await listarContratos(supabase);
+  const [contratos, solicitacoes] = await Promise.all([listarContratos(supabase), listarSolicitacoes(supabase)]);
   const hoje = hojeEmSaoPaulo();
+  const novas = solicitacoes.filter((s) => s.status === "nova").length;
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 p-6 sm:p-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-ink dark:text-zinc-50">Administração</h1>
-        <p className="mt-1 text-sm text-zinc-500">Contratos de serviço, membros e uso da IA.</p>
+        <p className="mt-1 text-sm text-zinc-500">Solicitações de proposta, contratos de serviço, membros e uso da IA.</p>
       </div>
+
+      <section className="flex flex-col gap-3 rounded-2xl border border-zinc-900/5 bg-white p-6 dark:border-white/5 dark:bg-zinc-900">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-ink dark:text-zinc-50">Solicitações de proposta</h2>
+          {novas > 0 && <Badge variante="destaque">{novas} nova(s)</Badge>}
+        </div>
+        <SolicitacoesLista solicitacoes={solicitacoes} />
+      </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-ink dark:text-zinc-50">Contratos</h2>

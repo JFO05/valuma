@@ -51,7 +51,7 @@ export function Hero() {
           </p>
 
           <div className="flex flex-col gap-3 pt-2 sm:flex-row">
-            <PillCta href="/signup">Iniciar avaliação</PillCta>
+            <PillCta href="/solicitar-proposta">Solicitar proposta</PillCta>
             <a
               href="#como-funciona"
               className="flex items-center justify-center rounded-full border border-black/15 px-6 py-3 text-sm font-medium text-ink transition-colors hover:border-black/30 dark:border-white/20 dark:text-white dark:hover:border-white/40"

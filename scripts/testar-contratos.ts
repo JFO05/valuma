@@ -6,6 +6,8 @@
 import { formatarData, hojeEmSaoPaulo, situacaoContrato } from "../lib/contratos/vigencia";
 import { mesDeReferencia, resumoUso } from "../lib/contratos/uso";
 import { contratoSchema } from "../lib/contratos/schema";
+import { propostaSchema } from "../lib/comercial/proposta";
+import { precisaAceitarTermos } from "../lib/comercial/aceite";
 
 let falhas = 0;
 
@@ -65,6 +67,32 @@ console.log("\n=== Formulário de contrato (RG-97) ===");
   assert(!contratoSchema.safeParse({ ...valido, limiteIaMensal: -1 }).success, "limite negativo é rejeitado");
   assert(!contratoSchema.safeParse({ ...valido, clienteNome: "   " }).success, "nome do cliente em branco é rejeitado");
   assert(!contratoSchema.safeParse({ ...valido, inicio: "01/01/2027" }).success, "data fora do formato é rejeitada");
+}
+
+console.log("\n=== Solicitação de proposta (RG-102) ===");
+{
+  const proposta = {
+    nome: "Maria",
+    empresa: "Exemplo Ltda",
+    email: " Maria@Exemplo.com ",
+    telefone: "",
+    perfil: "empresa",
+    mensagem: "",
+    site: "",
+  };
+  const ok = propostaSchema.safeParse(proposta);
+  assert(ok.success && ok.data.email === "maria@exemplo.com", "proposta válida, e-mail normalizado");
+  assert(!propostaSchema.safeParse({ ...proposta, site: "http://spam" }).success, "campo-isca preenchido (robô) é rejeitado");
+  assert(!propostaSchema.safeParse({ ...proposta, email: "sem-arroba" }).success, "e-mail inválido é rejeitado");
+  assert(!propostaSchema.safeParse({ ...proposta, nome: "  " }).success, "nome em branco é rejeitado");
+  assert(!propostaSchema.safeParse({ ...proposta, mensagem: "x".repeat(2001) }).success, "mensagem acima do limite é rejeitada");
+}
+
+console.log("\n=== Aceite dos termos (RG-101) ===");
+{
+  assert(precisaAceitarTermos(null, "2026-12-19"), "quem nunca aceitou precisa aceitar");
+  assert(precisaAceitarTermos("2026-01-01", "2026-12-19"), "versão antiga aceita exige aceitar a nova");
+  assert(!precisaAceitarTermos("2026-12-19", "2026-12-19"), "versão atual aceita libera o acesso");
 }
 
 console.log(`\n=== Resultado: ${falhas === 0 ? "TODAS AS VERIFICAÇÕES PASSARAM" : `${falhas} VERIFICAÇÃO(ÕES) FALHOU/FALHARAM`} ===`);

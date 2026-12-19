@@ -1146,3 +1146,45 @@ alter policy "documentos_gerados_update_dono" on public.documentos_gerados
 alter policy "documentos_gerados_delete_dono" on public.documentos_gerados using (public.pode_editar_processo(processo_id));
 
 alter policy "validacoes_documentos_select_dono" on public.validacoes_documentos using (public.pode_ler_processo(processo_id));
+
+-- =============================================================================
+-- MIGRAÇÃO: V7 — Preparação para clientes: aceite de termos e proposta (RG-100 a RG-103)
+-- =============================================================================
+-- Aditiva. Aceite registrado em public.users (versão + data) pela tela de
+-- aceite do primeiro acesso; solicitações de proposta vêm do formulário
+-- público da landing e só o admin as lê.
+
+alter table public.users add column if not exists termos_versao_aceita text;
+alter table public.users add column if not exists termos_aceitos_em timestamptz;
+
+comment on column public.users.termos_versao_aceita is 'Versão dos termos de uso e da política de privacidade aceita (lib/content/legal.ts::VERSAO_TERMOS) — RG-101.';
+
+create table public.solicitacoes_proposta (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null check (length(trim(nome)) between 1 and 200),
+  empresa text not null check (length(trim(empresa)) between 1 and 200),
+  email text not null check (length(email) between 3 and 320),
+  telefone text not null default '' check (length(telefone) <= 40),
+  perfil text not null check (perfil in ('empresa', 'escritorio', 'outro')),
+  mensagem text not null default '' check (length(mensagem) <= 2000),
+  status text not null default 'nova' check (status in ('nova', 'em_contato', 'convertida', 'descartada')),
+  criado_em timestamptz not null default now()
+);
+
+comment on table public.solicitacoes_proposta is 'Pedidos de proposta do formulário público (RG-102). Qualquer visitante insere; só o admin lê e muda o status.';
+
+create index solicitacoes_proposta_criado_em_idx on public.solicitacoes_proposta (criado_em desc);
+
+alter table public.solicitacoes_proposta enable row level security;
+
+create policy "solicitacoes_insert_publico" on public.solicitacoes_proposta
+  for insert to anon, authenticated
+  with check (status = 'nova');
+
+create policy "solicitacoes_select_admin" on public.solicitacoes_proposta
+  for select to authenticated
+  using (public.sou_admin());
+
+create policy "solicitacoes_update_admin" on public.solicitacoes_proposta
+  for update to authenticated
+  using (public.sou_admin()) with check (public.sou_admin());

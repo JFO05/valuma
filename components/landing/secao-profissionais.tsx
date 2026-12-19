@@ -11,8 +11,8 @@ const FLUXO = [
 /**
  * Os 2 blocos de entrada abaixo do fluxo (padrão "Como começar" da Mynr,
  * item 14 do relatório de referência — duas opções, não uma) não são duas
- * rotas diferentes: os dois caminhos começam no mesmo /signup (sem
- * formulário/backend novo, regra 3 do pedido original). A diferença real
+ * rotas diferentes: os dois caminhos começam na mesma solicitação de
+ * proposta (acesso por contrato de serviço, RG-102). A diferença real
  * é o que a pessoa faz DEPOIS de entrar — digitar os dados manualmente ou
  * usar a importação de Excel que já existe na etapa Financeiro
  * (components/intake/importar-excel-financeiro.tsx).
@@ -91,7 +91,7 @@ export function SecaoProfissionais() {
           </div>
 
           <div className="mt-4 flex justify-center">
-            <PillCta href="/signup">Iniciar avaliação</PillCta>
+            <PillCta href="/solicitar-proposta">Solicitar proposta</PillCta>
           </div>
         </div>
       </Reveal>

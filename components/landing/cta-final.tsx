@@ -33,7 +33,7 @@ export function CtaFinal() {
         <h2 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl dark:text-zinc-50">
           Comece organizando o próximo passo da sua empresa.
         </h2>
-        <PillCta href="/signup">Iniciar avaliação</PillCta>
+        <PillCta href="/solicitar-proposta">Solicitar proposta</PillCta>
       </Reveal>
     </section>
   );

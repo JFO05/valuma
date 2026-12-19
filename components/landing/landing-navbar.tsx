@@ -99,14 +99,14 @@ export function LandingNavbar() {
             Entrar
           </Link>
           <Link
-            href="/signup"
+            href="/solicitar-proposta"
             className={`hidden rounded-full px-4 py-2 text-sm font-medium transition-all duration-300 md:inline-block ${
               rolado
                 ? "bg-ink text-white dark:bg-white dark:text-black"
                 : "bg-white text-zinc-900 hover:bg-white/90"
             }`}
           >
-            Iniciar avaliação
+            Solicitar proposta
           </Link>
 
           <button
@@ -164,11 +164,11 @@ export function LandingNavbar() {
                 Entrar
               </Link>
               <Link
-                href="/signup"
+                href="/solicitar-proposta"
                 onClick={() => setMenuAberto(false)}
                 className="rounded-full bg-ink px-4 py-2.5 text-center font-medium text-white dark:bg-white dark:text-black"
               >
-                Iniciar avaliação
+                Solicitar proposta
               </Link>
             </div>
           </nav>

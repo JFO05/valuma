@@ -94,6 +94,22 @@ export default function SignupPage() {
               {loading ? "Criando conta..." : "Criar conta"}
             </button>
 
+            <p className="text-xs text-zinc-500">
+              Ao criar uma conta, você concorda com os{" "}
+              <Link href="/termos" className="underline">
+                Termos de uso
+              </Link>{" "}
+              e a{" "}
+              <Link href="/privacidade" className="underline">
+                Política de privacidade
+              </Link>
+              . O acesso às análises é liberado por contrato de serviço —{" "}
+              <Link href="/solicitar-proposta" className="underline">
+                solicite uma proposta
+              </Link>
+              .
+            </p>
+
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               Já tem conta?{" "}
               <Link href="/login" className="font-medium underline">

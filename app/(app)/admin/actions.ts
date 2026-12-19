@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { souAdmin } from "@/lib/contratos/servidor";
 import { contratoSchema, type ContratoValues } from "@/lib/contratos/schema";
 import { normalizarEmail } from "@/lib/colaboracao/schema";
+import { STATUS_PROPOSTA } from "@/lib/comercial/proposta";
 
 type ActionResult<T = undefined> = { success: true; data?: T } | { success: false; error: string };
 
@@ -111,6 +112,27 @@ export async function removerMembro(contratoId: string, membroId: string): Promi
   if (error) return { success: false, error: error.message };
 
   revalidatePath(`/admin/contratos/${contratoId}`);
+  return { success: true };
+}
+
+const statusPropostaSchema = z.enum(STATUS_PROPOSTA);
+
+/** RG-102: acompanhamento das solicitações de proposta. */
+export async function atualizarStatusSolicitacao(solicitacaoId: string, status: string): Promise<ActionResult> {
+  const supabase = await clienteAdmin();
+  if (!supabase) return { success: false, error: NAO_AUTORIZADO };
+
+  const statusValido = statusPropostaSchema.safeParse(status);
+  if (!statusValido.success) return { success: false, error: "Status inválido." };
+
+  const { error } = await supabase
+    .from("solicitacoes_proposta")
+    .update({ status: statusValido.data })
+    .eq("id", solicitacaoId);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/admin");
   return { success: true };
 }
 

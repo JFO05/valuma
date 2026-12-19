@@ -2,11 +2,10 @@ import Link from "next/link";
 
 /**
  * Footer extraído de app/page.tsx (era uma linha só). Só linka pra coisas
- * que realmente existem: âncoras da própria landing e as rotas /login e
- * /signup. Sem Termos/Privacidade (não existem no projeto) e sem endereço/
- * e-mail de contato (não documentados em lugar nenhum) — decisão registrada
- * em docs/plano-landing-valuma.md, Dúvida 4: inventar texto legal ou dado
- * de contato é um risco maior do que deixar de fora por enquanto.
+ * que realmente existem: âncoras da própria landing, solicitação de
+ * proposta, termos e privacidade (V7, RG-100/RG-102) e as rotas de conta.
+ * "Criar conta" continua aqui para profissionais convidados e membros de
+ * contrato — a entrada comercial é "Solicitar proposta".
  */
 const COLUNAS = [
   {
@@ -29,8 +28,11 @@ const COLUNAS = [
   {
     titulo: "Conta",
     links: [
+      { href: "/solicitar-proposta", label: "Solicitar proposta" },
       { href: "/login", label: "Entrar" },
       { href: "/signup", label: "Criar conta" },
+      { href: "/termos", label: "Termos de uso" },
+      { href: "/privacidade", label: "Privacidade" },
     ],
   },
 ];
