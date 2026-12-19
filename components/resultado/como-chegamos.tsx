@@ -20,6 +20,12 @@ function metodosAtivosDoSnapshot(snapshot: MotorSnapshot): string {
   return ativos.length > 0 ? ativos.map((m) => NOMES_METODO[m]).join(" + ") : "Nenhum método ativo";
 }
 
+const ROTULOS_MOTOR: Record<MotorSnapshot["tipo"], string> = {
+  essencial: "Essencial",
+  configuravel: "Configurável",
+  especialista: "Especialista",
+};
+
 const ROTULOS_DIMENSAO: { chave: keyof ResultadoProntidao["dimensoes"]; label: string }[] = [
   { chave: "financeiro", label: "Financeiro" },
   { chave: "operacional", label: "Operacional" },
@@ -97,7 +103,7 @@ export function ComoChegamos({
               <div>
                 <dt className="text-xs text-zinc-400">Motor</dt>
                 <dd className="font-medium text-ink dark:text-zinc-50">
-                  {snapshot.tipo === "configuravel" ? "Configurável" : "Essencial"}
+                  {ROTULOS_MOTOR[snapshot.tipo]}
                 </dd>
               </div>
               <div>
@@ -128,6 +134,46 @@ export function ComoChegamos({
                   {configuracao.metodosAtivos.patrimonial && `Patrimonial: ${(configuracao.pesos.patrimonial * 100).toFixed(0)}%`}
                 </dd>
               </div>
+              {configuracao.especialista &&
+                (configuracao.especialista.valorTerminalAtivo ||
+                  configuracao.especialista.origemCrescimento === "historico" ||
+                  configuracao.especialista.premioPorteAtivo ||
+                  configuracao.especialista.multiploSetorialAtivo) && (
+                  <>
+                    <div>
+                      <dt className="text-xs text-zinc-400">Valor terminal</dt>
+                      <dd>
+                        {configuracao.especialista.valorTerminalAtivo
+                          ? `Incluído (g = ${((configuracao.especialista.crescimentoPerpetuidade ?? 0) * 100).toFixed(1)}%)`
+                          : "Não incluído"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-zinc-400">Origem do crescimento</dt>
+                      <dd>
+                        {resultado.analiseIA.explicabilidade?.origemCrescimentoAplicada === "historico"
+                          ? `Histórico (CAGR ${((resultado.analiseIA.explicabilidade.crescimentoDcfEfetivo ?? 0) * 100).toFixed(1)}%)`
+                          : `Taxa fixa (${(configuracao.crescimentoAnual * 100).toFixed(0)}%)`}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-zinc-400">Taxa de desconto efetiva</dt>
+                      <dd>
+                        {(
+                          (resultado.analiseIA.explicabilidade?.taxaDescontoEfetiva ?? configuracao.taxaDesconto) * 100
+                        ).toFixed(1)}
+                        %{configuracao.especialista.premioPorteAtivo && " (inclui prêmio de porte)"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-zinc-400">Múltiplo aplicado</dt>
+                      <dd>
+                        {(resultado.analiseIA.explicabilidade?.multiploEbitdaEfetivo ?? configuracao.multiploEbitda).toFixed(1)}
+                        x{resultado.analiseIA.explicabilidade?.multiploSetorialAplicado ? " (setorial)" : ""}
+                      </dd>
+                    </div>
+                  </>
+                )}
             </dl>
           );
         })()}
@@ -175,10 +221,25 @@ export function ComoChegamos({
           );
         })()}
 
+        {resultado.analiseIA.explicabilidade?.vpValorTerminal != null && (
+          <p className="tabular-nums text-xs text-zinc-500">
+            O DCF simplificado inclui o valor presente do valor terminal:{" "}
+            {formatBRL(resultado.analiseIA.explicabilidade.vpValorTerminal)} dos{" "}
+            {formatBRL(resultado.valuationDcf ?? 0)} totais (Equity Value pelo DCF).
+          </p>
+        )}
+
         <p className="text-xs text-zinc-500">
           {(() => {
             const snapshot = resultado.motorSnapshot ?? MOTOR_SNAPSHOT_LEGADO;
             const { configuracao } = snapshot;
+            const semValorTerminal = !configuracao.especialista?.valorTerminalAtivo;
+            const sufixoValorTerminal = semValorTerminal ? ", sem valor terminal/perpetuidade" : "";
+
+            if (snapshot.tipo === "especialista") {
+              return `Este resultado foi gerado pelo Motor Especialista — inclui os ajustes do Motor Configurável e, quando ativados, valor terminal (Gordon Growth), crescimento por CAGR histórico, prêmio de porte e múltiplo setorial. Os parâmetros de porte e setor são referências ilustrativas/genéricas compostas pelo ValuM&A, não dados de mercado auditados. Múltiplo: ${configuracao.multiploEbitda.toFixed(1)}x. DCF simplificado: ${configuracao.horizonteAnos} anos, crescimento de ${(configuracao.crescimentoAnual * 100).toFixed(0)}% a.a., descontado a ${(configuracao.taxaDesconto * 100).toFixed(0)}% a.a.${sufixoValorTerminal}.`;
+            }
+
             const prefixo =
               snapshot.tipo === "configuravel"
                 ? "Este resultado foi gerado pelo Motor Configurável, com premissas ajustadas pelo usuário — não são padrões universais de mercado."

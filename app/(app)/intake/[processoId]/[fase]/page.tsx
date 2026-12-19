@@ -9,7 +9,9 @@ import { IntakeStepper } from "@/components/intake/intake-stepper";
 import { IntakeSidebar } from "@/components/intake/intake-sidebar";
 import { MotorForm } from "@/components/intake/motor-form";
 import { PerfilForm } from "@/components/intake/perfil-form";
+import { parsePerfilData } from "@/lib/intake/schema-perfil";
 import { FinanceiroForm } from "@/components/intake/financeiro-form";
+import { parseFinanceiroData } from "@/lib/intake/schema-financeiro";
 import { OperacaoForm } from "@/components/intake/operacao-form";
 import { MercadoForm } from "@/components/intake/mercado-form";
 import { DocumentosForm } from "@/components/intake/documentos-form";
@@ -55,6 +57,16 @@ export default async function IntakeFasePage({
   );
   const dadosAtual =
     (intakeRows ?? []).find((row) => row.fase === fase)?.dados ?? {};
+
+  // Leitura cross-fase só-de-exibição pro Motor Especialista (prévias de
+  // CAGR/porte/setor) — "motor" vem antes de "perfil"/"financeiro" no
+  // intake, então usa o mesmo `intakeRows` já buscado acima, sem query nova.
+  const dadosPerfilAtuais = parsePerfilData(
+    (intakeRows ?? []).find((row) => row.fase === "perfil")?.dados ?? {},
+  );
+  const dadosFinanceiroAtuais = parseFinanceiroData(
+    (intakeRows ?? []).find((row) => row.fase === "financeiro")?.dados ?? {},
+  );
 
   // DEF-01: quais etapas ainda têm pendência da lista mínima (D2) — mostrado
   // no stepper como um indicador que não depende só de cor. Escopo restrito
@@ -108,7 +120,12 @@ export default async function IntakeFasePage({
         </div>
 
         {fase === "motor" && (
-          <MotorForm processoId={processoId} dadosIniciais={dadosAtual} />
+          <MotorForm
+            processoId={processoId}
+            dadosIniciais={dadosAtual}
+            dadosPerfilAtuais={dadosPerfilAtuais}
+            dadosFinanceiroAtuais={dadosFinanceiroAtuais}
+          />
         )}
 
         {fase === "perfil" && (

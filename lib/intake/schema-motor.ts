@@ -9,6 +9,25 @@ export { MOTOR_TIPOS };
 export type { MotorTipo };
 
 /**
+ * Motor Especialista (V3) — sub-schema 100% opcional, mesmo padrão dos
+ * demais campos desta etapa: percentual no formulário (ex.: "2" para 2%),
+ * convertido para fração em configuracaoMotorParaCalculo.
+ */
+export const configuracaoEspecialistaFormSchema = z
+  .object({
+    valorTerminalAtivo: z.boolean(),
+    /** Percentual a.a., não fração. */
+    crescimentoPerpetuidade: z.number(),
+    origemCrescimento: z.enum(["fixo", "historico"]),
+    premioPorteAtivo: z.boolean(),
+    multiploSetorialAtivo: z.boolean(),
+  })
+  .optional();
+export type ConfiguracaoEspecialistaFormValues = z.infer<
+  typeof configuracaoEspecialistaFormSchema
+>;
+
+/**
  * Formulário da etapa "Motor de Análise" (V2, seção 2 do prompt de
  * evolução) — guarda SÓ o tipo e, se Configurável, a configuração em
  * percentual (mais natural num input de formulário: "15" para 15%). A
@@ -33,6 +52,7 @@ export const configuracaoMotorFormSchema = z.object({
   /** Percentual a.a., não fração. */
   taxaDesconto: z.number(),
   horizonteAnos: z.number().int().positive("Informe um horizonte em anos maior que zero"),
+  especialista: configuracaoEspecialistaFormSchema,
 });
 export type ConfiguracaoMotorFormValues = z.infer<typeof configuracaoMotorFormSchema>;
 
@@ -41,6 +61,22 @@ export const motorSchema = z.object({
   configuracao: configuracaoMotorFormSchema,
 });
 export type MotorFormValues = z.infer<typeof motorSchema>;
+
+/**
+ * Neutro: nenhum recurso do Especialista ativado. Incluído no default GERAL
+ * (não só quando tipo === "especialista") pelo mesmo motivo de
+ * multiploEbitda/crescimentoAnual/taxaDesconto já existirem mesmo no Motor
+ * Essencial — mantém o objeto `configuracao` sempre com a mesma forma
+ * completa, o que os inputs não-controlados do formulário (via `register`)
+ * precisam para montar com um valor inicial em vez de vazio.
+ */
+const ESPECIALISTA_FORM_PADRAO: NonNullable<ConfiguracaoMotorFormValues["especialista"]> = {
+  valorTerminalAtivo: false,
+  crescimentoPerpetuidade: 2,
+  origemCrescimento: "fixo",
+  premioPorteAtivo: false,
+  multiploSetorialAtivo: false,
+};
 
 export const CONFIGURACAO_MOTOR_PADRAO: ConfiguracaoMotorFormValues = {
   metodosAtivos: { ...CONFIGURACAO_ESSENCIAL.metodosAtivos },
@@ -53,6 +89,7 @@ export const CONFIGURACAO_MOTOR_PADRAO: ConfiguracaoMotorFormValues = {
   crescimentoAnual: CONFIGURACAO_ESSENCIAL.crescimentoAnual * 100,
   taxaDesconto: CONFIGURACAO_ESSENCIAL.taxaDesconto * 100,
   horizonteAnos: CONFIGURACAO_ESSENCIAL.horizonteAnos,
+  especialista: { ...ESPECIALISTA_FORM_PADRAO },
 };
 
 /**
@@ -87,6 +124,10 @@ export function configuracaoMotorParaCalculo(config: ConfiguracaoMotorFormValues
     crescimentoAnual: config.crescimentoAnual / 100,
     taxaDesconto: config.taxaDesconto / 100,
     horizonteAnos: config.horizonteAnos,
+    especialista: config.especialista && {
+      ...config.especialista,
+      crescimentoPerpetuidade: config.especialista.crescimentoPerpetuidade / 100,
+    },
   };
 }
 

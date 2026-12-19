@@ -38,6 +38,10 @@
  */
 
 import { anosDreComDados, informadoExplicitamente, type AplicabilidadeMetodos, type DadosProcesso } from "./types";
+import type { DreAnoFormValues } from "@/lib/intake/schema-financeiro";
+import { PREMIO_PORTE } from "./premio-porte";
+import { MULTIPLOS_SETORIAIS } from "./multiplos-setoriais";
+import { setorReconhecido } from "@/lib/intake/schema-perfil";
 
 export const MULTIPLO_EBITDA_PADRAO = 4;
 export const HORIZONTE_PROJECAO_ANOS = 5;
@@ -60,6 +64,27 @@ export interface MetodosAtivos {
   patrimonial: boolean;
 }
 
+/**
+ * Motor Especialista (V3 — valuation mais sofisticado, fase de produto
+ * real pós-TCC): sub-objeto 100% OPCIONAL de ConfiguracaoMotor. Ausente (todo
+ * Motor Essencial/Configurável, e todo motor_snapshot já persistido antes
+ * desta versão) => nenhum dos 4 recursos abaixo entra em jogo, e a aritmética
+ * de calcularValuation fica byte a byte igual à de hoje. Ver
+ * docs/REGRAS_NEGOCIO_VALUMA_V3.md RG-72 a RG-77.
+ */
+export interface ConfiguracaoEspecialista {
+  /** Gordon Growth no fim do horizonte do DCF (RG-73). */
+  valorTerminalAtivo?: boolean;
+  /** Fração (ex.: 0.02 = 2% a.a.) — só lida quando valorTerminalAtivo. Precisa ser < taxaDesconto (configuracaoEspecialistaValida barra o contrário). */
+  crescimentoPerpetuidade?: number;
+  /** 'fixo' (padrão/ausente) = usa config.crescimentoAnual, como hoje. 'historico' = CAGR do DRE (RG-74), só quando houver >= 2 anos com EBITDA informado e positivo. */
+  origemCrescimento?: "fixo" | "historico";
+  /** Soma PREMIO_PORTE[perfil.porte] à taxaDesconto do DCF (RG-75) — tabela ilustrativa, não auditada. */
+  premioPorteAtivo?: boolean;
+  /** Substitui multiploEbitda pelo múltiplo padrão do setor (perfil.setor), quando reconhecido (RG-76) — degrada para o múltiplo manual quando o setor não bate com nenhuma categoria da tabela, nunca bloqueia a geração. */
+  multiploSetorialAtivo?: boolean;
+}
+
 /** Pesos e taxas são frações (0 a 1) — ex.: 0.5 = 50%, 0.03 = 3% a.a. A conversão para percentual acontece só na UI. */
 export interface ConfiguracaoMotor {
   metodosAtivos: MetodosAtivos;
@@ -68,6 +93,8 @@ export interface ConfiguracaoMotor {
   crescimentoAnual: number;
   taxaDesconto: number;
   horizonteAnos: number;
+  /** Ausente para Motor Essencial/Configurável — nunca obrigatório (ver ConfiguracaoEspecialista). */
+  especialista?: ConfiguracaoEspecialista;
 }
 
 /** Configuração do Motor Essencial — idêntica, número por número, ao que o motor v1 sempre calculou. */
@@ -105,6 +132,16 @@ export interface ResultadoCalculoValuation {
   anoBaseUtilizado: number | null;
   /** EBITDA do ano-base, informado ou não — pode ser ≤ 0 mesmo quando os métodos que dependem dele não são aplicáveis (serve para explicar o motivo na interface). `null` quando o EBITDA-base não foi informado. */
   ebitdaBaseUtilizado: number | null;
+  /** Valor presente do valor terminal (Gordon Growth), já somado a evDcf/valuationDcf. `null` quando o valor terminal está desativado OU o DCF não é aplicável (RG-73). */
+  vpValorTerminal: number | null;
+  /** Taxa de crescimento efetivamente usada no DCF — igual a config.crescimentoAnual, salvo quando origemCrescimento === "historico" e o CAGR estava disponível (RG-74). */
+  crescimentoDcfEfetivo: number;
+  origemCrescimentoAplicada: "fixo" | "historico";
+  /** Taxa de desconto efetivamente usada no DCF — igual a config.taxaDesconto, salvo quando o prêmio de porte está ativo (RG-75). */
+  taxaDescontoEfetiva: number;
+  /** Múltiplo de EBITDA efetivamente usado — igual a config.multiploEbitda, salvo quando o múltiplo setorial foi aplicado (RG-76). */
+  multiploEbitdaEfetivo: number;
+  multiploSetorialAplicado: boolean;
 }
 
 /**
@@ -142,17 +179,51 @@ export function calcularValuation(
   const { multiplos: multiplosAtivo, dcf: dcfAtivo, patrimonial: patrimonialAtivo } =
     config.metodosAtivos;
 
+  // Motor Especialista (RG-72 a RG-76) — `especialista` ausente (Motor
+  // Essencial/Configurável) faz todo valor "efetivo" abaixo coincidir
+  // exatamente com o valor bruto da config, preservando a saída de hoje.
+  const especialista = config.especialista;
+
+  const cagrHistorico =
+    especialista?.origemCrescimento === "historico"
+      ? calcularCagrHistorico(dados.financeiro.dre)
+      : null;
+  const crescimentoDcfEfetivo = cagrHistorico ?? config.crescimentoAnual;
+  // cagrHistorico null com origemCrescimento "historico" só deveria ocorrer
+  // se configuracaoEspecialistaValida foi contornada — defensivo, nunca cai
+  // de volta num 0% fabricado silenciosamente (RG-74): usa a taxa fixa
+  // configurada como última salvaguarda.
+  const origemCrescimentoAplicada: "fixo" | "historico" =
+    cagrHistorico !== null ? "historico" : "fixo";
+
+  const taxaDescontoEfetiva = especialista?.premioPorteAtivo
+    ? config.taxaDesconto + (PREMIO_PORTE[dados.perfil.porte] ?? 0)
+    : config.taxaDesconto;
+
+  const faixaSetorial =
+    especialista?.multiploSetorialAtivo && setorReconhecido(dados.perfil.setor)
+      ? MULTIPLOS_SETORIAIS[dados.perfil.setor]
+      : undefined;
+  const multiploSetorialAplicado = faixaSetorial !== undefined;
+  const multiploEbitdaEfetivo = faixaSetorial ? faixaSetorial.padrao : config.multiploEbitda;
+
   const evMultiplos =
-    multiplosAtivo && ebitdaAplicavel ? ebitdaBase! * config.multiploEbitda : null;
-  const evDcf =
+    multiplosAtivo && ebitdaAplicavel ? ebitdaBase! * multiploEbitdaEfetivo : null;
+
+  const resultadoDcf =
     dcfAtivo && ebitdaAplicavel
       ? calcularDcfSimplificado(
           ebitdaBase!,
-          config.crescimentoAnual,
-          config.taxaDesconto,
+          crescimentoDcfEfetivo,
+          taxaDescontoEfetiva,
           config.horizonteAnos,
+          especialista?.valorTerminalAtivo
+            ? { crescimentoPerpetuidade: especialista.crescimentoPerpetuidade ?? 0 }
+            : undefined,
         )
       : null;
+  const evDcf = resultadoDcf?.evDcf ?? null;
+  const vpValorTerminal = resultadoDcf?.vpValorTerminal ?? null;
 
   const valuationEbitda = evMultiplos !== null ? evMultiplos - dividaLiquida : null;
   const valuationDcf = evDcf !== null ? evDcf - dividaLiquida : null;
@@ -202,6 +273,12 @@ export function calcularValuation(
     aplicabilidade,
     anoBaseUtilizado: anoBase?.ano ?? null,
     ebitdaBaseUtilizado: ebitdaBase,
+    vpValorTerminal,
+    crescimentoDcfEfetivo,
+    origemCrescimentoAplicada,
+    taxaDescontoEfetiva,
+    multiploEbitdaEfetivo,
+    multiploSetorialAplicado,
   };
 }
 
@@ -210,7 +287,8 @@ function calcularDcfSimplificado(
   crescimentoAnual: number,
   taxaDesconto: number,
   horizonteAnos: number,
-): number {
+  valorTerminal?: { crescimentoPerpetuidade: number },
+): { evDcf: number; vpValorTerminal: number | null } {
   let valorPresente = 0;
   let fluxo = ebitdaBase;
 
@@ -219,5 +297,40 @@ function calcularDcfSimplificado(
     valorPresente += fluxo / Math.pow(1 + taxaDesconto, ano);
   }
 
-  return valorPresente;
+  // RG-73: valor terminal (perpetuidade de Gordon) a partir do último fluxo
+  // projetado — só chega aqui com `g < taxaDesconto` já garantido por
+  // configuracaoEspecialistaValida (ver lib/valuation/motor.ts), senão o
+  // denominador zera/inverte e o valor "explode" ou vira negativo.
+  let vpValorTerminal: number | null = null;
+  if (valorTerminal) {
+    const g = valorTerminal.crescimentoPerpetuidade;
+    const fluxoTerminal = fluxo * (1 + g);
+    vpValorTerminal = fluxoTerminal / (taxaDesconto - g) / Math.pow(1 + taxaDesconto, horizonteAnos);
+    valorPresente += vpValorTerminal;
+  }
+
+  return { evDcf: valorPresente, vpValorTerminal };
+}
+
+/**
+ * RG-74: CAGR do EBITDA entre o primeiro e o último ano do DRE com EBITDA
+ * informado e POSITIVO (CAGR não é definido para base ou fim <= 0) — usa só
+ * os 2 extremos, não os anos intermediários. Menos de 2 anos qualificados =>
+ * `null` (indisponível) — NUNCA fabrica uma taxa (ex.: 0%) para preencher a
+ * lacuna.
+ */
+export function calcularCagrHistorico(dre: DreAnoFormValues[]): number | null {
+  const anosQualificados = anosDreComDados(dre).filter(
+    (ano) => informadoExplicitamente(ano.ebitda) && ano.ebitda > 0,
+  );
+
+  if (anosQualificados.length < 2) return null;
+
+  const primeiro = anosQualificados[0];
+  const ultimo = anosQualificados[anosQualificados.length - 1];
+  const numAnos = ultimo.ano - primeiro.ano;
+
+  if (numAnos <= 0) return null;
+
+  return Math.pow(ultimo.ebitda! / primeiro.ebitda!, 1 / numAnos) - 1;
 }

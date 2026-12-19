@@ -53,12 +53,13 @@ export function anosDreComDados(dre: DreAnoFormValues[]): DreAnoFormValues[] {
 
 /**
  * Identificador explícito da versão da regra de negócio que gerou um
- * resultado (RG-47 da v1.0). Resultados já persistidos com "valu_ma_v1"
- * NÃO são migrados para este valor — continuam identificados como v1
- * (histórico preservado, RG-63/RG-64 da v2.0); só resultados novos, gerados
- * a partir deste ponto, recebem "valu_ma_v2".
+ * resultado (RG-47 da v1.0). Resultados já persistidos com "valu_ma_v1" ou
+ * "valu_ma_v2" NÃO são migrados para este valor — continuam identificados
+ * com a versão com que foram gerados (histórico preservado, RG-63/RG-64 da
+ * v2.0, estendida pelo Motor Especialista na v3.0); só resultados novos,
+ * gerados a partir deste ponto, recebem "valu_ma_v3".
  */
-export const MODEL_VERSION = "valu_ma_v2" as const;
+export const MODEL_VERSION = "valu_ma_v3" as const;
 
 /**
  * Valores intermediários do motor de valuation (RG-52 — explicabilidade),
@@ -75,6 +76,17 @@ export interface ExplicabilidadeValuation {
   dividaFinanceiraTotal: number;
   caixaEquivalentes: number;
   dividaLiquida: number;
+  /**
+   * Campos do Motor Especialista (V3, RG-72 a RG-76) — TODOS opcionais de
+   * propósito: ausentes em qualquer resultado gerado antes desta versão, que
+   * precisa continuar parseando sem erro (mesma garantia de motorSnapshot).
+   */
+  vpValorTerminal?: number | null;
+  crescimentoDcfEfetivo?: number;
+  origemCrescimentoAplicada?: "fixo" | "historico";
+  taxaDescontoEfetiva?: number;
+  multiploEbitdaEfetivo?: number;
+  multiploSetorialAplicado?: boolean;
 }
 
 export interface AnaliseIA {

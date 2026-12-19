@@ -65,6 +65,8 @@ Estas três regras (RG-20, RG-21, RG-22) valem da mesma forma nos dois motores e
 **Impacto esperado:** `CardMotorDesabilitado` em `components/intake/motor-form.tsx`, `aria-disabled="true"`, sem `onClick`.
 **Critério de aceite:** não existe nenhum caminho de código que permita selecionar "Especialista" como `tipo` do motor (o schema `motorSchema` só aceita `"essencial" | "configuravel"`).
 
+> **Superado por RG-72 em `docs/REGRAS_NEGOCIO_VALUMA_V3.md`** — a partir da V3 (fase de produto real, pós-TCC), o Motor Especialista foi implementado. Esta regra permanece como registro histórico do que era verdade na V2; não descreve mais o comportamento atual do sistema.
+
 ### RG-63 — Snapshot do motor é persistido por resultado, não lido ao vivo
 
 **Regra:** ao gerar um resultado, a configuração do motor usada no cálculo (tipo + premissas numéricas efetivamente aplicadas) é congelada em `resultados.motor_snapshot` (jsonb). A tela de resultado sempre exibe o motor que **gerou aquele resultado específico**, não o estado atual (possivelmente já alterado) da etapa "Motor de Análise" do intake.

@@ -12,9 +12,12 @@ import { syncPartners, atualizarNomeEmpresa } from "@/app/(app)/intake/perfil-ac
 import {
   PORTE_LABELS,
   PORTE_OPTIONS,
+  SETOR_LABELS,
+  SETOR_OPTIONS,
   UF_OPTIONS,
   parsePerfilData,
   perfilSchema,
+  setorReconhecido,
   type PerfilFormValues,
 } from "@/lib/intake/schema-perfil";
 
@@ -143,11 +146,30 @@ export function PerfilForm({
 
           <label className="flex flex-col gap-1 text-sm">
             Setor/segmento de atuação *
-            <input
+            <select
               id="setor"
               {...register("setor")}
               className={tentouAvancar && faltaSetor ? inputClassErro : inputClass}
-            />
+            >
+              <option value="" disabled>
+                Selecione um setor
+              </option>
+              {/* Processo salvo antes da lista fixa existir: o texto livre
+                  antigo continua selecionado (nunca é descartado), mas fica
+                  desabilitado — o usuário precisa escolher um setor da lista
+                  pra habilitar o múltiplo setorial do Motor Especialista
+                  (RG-76/RG-77 de docs/REGRAS_NEGOCIO_VALUMA_V3.md). */}
+              {dados.setor && !setorReconhecido(dados.setor) && (
+                <option value={dados.setor} disabled>
+                  {dados.setor} (antigo — selecione um setor da lista)
+                </option>
+              )}
+              {SETOR_OPTIONS.map((setor) => (
+                <option key={setor} value={setor}>
+                  {SETOR_LABELS[setor]}
+                </option>
+              ))}
+            </select>
             {tentouAvancar && faltaSetor ? (
               <span className="text-xs text-red-600">Campo obrigatório</span>
             ) : (

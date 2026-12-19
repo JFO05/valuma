@@ -117,4 +117,32 @@ export const AJUDA_CAMPOS: Record<string, AjudaCampo> = {
     comoInfluencia:
       "Não entram na estimativa de valuation. A dimensão Documental do Índice de Prontidão mede quantas das 6 categorias têm pelo menos 1 documento categorizado — enviar vários arquivos na mesma categoria conta só 1 vez.",
   },
+  motorValorTerminal: {
+    titulo: "Valor terminal (Gordon Growth)",
+    oQueE:
+      "Uma perpetuidade somada ao final do horizonte projetado do DCF simplificado — representa o valor da empresa além dos anos projetados, assumindo que ela continua gerando caixa indefinidamente.",
+    comoInfluencia:
+      "Só existe no Motor Especialista. Quando ativado, soma ao evDcf o valor presente de [fluxo do último ano projetado × (1 + crescimento na perpetuidade) ÷ (taxa de desconto − crescimento na perpetuidade)]. O crescimento na perpetuidade precisa ser menor que a taxa de desconto — do contrário o cálculo não tem solução válida e a geração do resultado fica bloqueada.",
+  },
+  motorOrigemCrescimento: {
+    titulo: "Origem do crescimento (DCF simplificado)",
+    oQueE:
+      "De onde vem a taxa de crescimento anual usada no DCF: um valor fixo que você informa, ou uma taxa calculada a partir do histórico real de EBITDA da empresa (CAGR — taxa composta de crescimento anual).",
+    comoInfluencia:
+      "Só existe no Motor Especialista. O CAGR histórico só fica disponível com pelo menos 2 anos no Financeiro com EBITDA informado e positivo — sem isso, a opção fica desabilitada (o sistema nunca usa uma taxa fabricada, como 0%, no lugar).",
+  },
+  motorPremioPorte: {
+    titulo: "Prêmio de porte (taxa de desconto)",
+    oQueE:
+      "Um acréscimo à taxa de desconto do DCF, maior para empresas menores — reflete a ideia de que negócios menores costumam ser percebidos como mais arriscados (menor liquidez, mais dependência de pessoas-chave, menos diversificação de clientes).",
+    comoInfluencia:
+      "Só existe no Motor Especialista. É uma tabela de referência ILUSTRATIVA/GENÉRICA composta pelo ValuM&A — não é um dado de mercado auditado nem substitui um WACC completo calculado por um profissional. Some à taxa de desconto configurada; quanto maior a taxa final, menor tende a ser o Equity Value estimado pelo DCF.",
+  },
+  motorMultiploSetorial: {
+    titulo: "Múltiplo de EBITDA por setor",
+    oQueE:
+      "Substitui o múltiplo de EBITDA manual por um valor de referência específico do setor informado no Perfil, quando o setor está na lista reconhecida pelo ValuM&A.",
+    comoInfluencia:
+      "Só existe no Motor Especialista. É uma tabela de referência ILUSTRATIVA/GENÉRICA composta pelo ValuM&A — não é dado de mercado auditado. Se o setor não estiver na lista (inclusive processos antigos com setor em texto livre), o sistema usa o múltiplo manual configurado normalmente — a geração do resultado nunca é bloqueada por isso.",
+  },
 };

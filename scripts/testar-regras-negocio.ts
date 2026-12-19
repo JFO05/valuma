@@ -248,10 +248,10 @@ console.log("\n=== Versionamento do modelo (RG-47, DIV-02) — independente da I
     };
   }
 
-  assertIgual(MODEL_VERSION, "valu_ma_v2", "modelo_versao. MODEL_VERSION é exatamente 'valu_ma_v2' (fechamento V2)");
+  assertIgual(MODEL_VERSION, "valu_ma_v3", "modelo_versao. MODEL_VERSION é exatamente 'valu_ma_v3' (Motor Especialista)");
 
   const atual = resultadoFicticio({ modeloVersao: MODEL_VERSION });
-  assertIgual(ehResultadoLegado(atual), false, "modelo_versao = valu_ma_v2 (atual) não é legado");
+  assertIgual(ehResultadoLegado(atual), false, "modelo_versao = valu_ma_v3 (atual) não é legado");
 
   const semVersao = resultadoFicticio({ modeloVersao: null });
   assertIgual(ehResultadoLegado(semVersao), true, "resultado antigo sem versão (modeloVersao = null) é legado");
@@ -268,7 +268,18 @@ console.log("\n=== Versionamento do modelo (RG-47, DIV-02) — independente da I
   assertIgual(
     ehResultadoLegado(v1Historico),
     true,
-    "resultado v1 histórico (modeloVersao = 'valu_ma_v1') é identificado como legado após o avanço para v2",
+    "resultado v1 histórico (modeloVersao = 'valu_ma_v1') é identificado como legado após o avanço para v3",
+  );
+
+  // Fechamento V3 (Motor Especialista): o mesmo raciocínio se repete um
+  // degrau acima — resultados v2 (gerados antes do Motor Especialista
+  // existir) também não são migrados, e passam a ser legado com o avanço
+  // para v3 (RG-72 de docs/REGRAS_NEGOCIO_VALUMA_V3.md).
+  const v2Historico = resultadoFicticio({ modeloVersao: "valu_ma_v2" });
+  assertIgual(
+    ehResultadoLegado(v2Historico),
+    true,
+    "resultado v2 histórico (modeloVersao = 'valu_ma_v2') é identificado como legado após o avanço para v3",
   );
 
   // DIV-02: falha/ausência da IA nunca pode afetar a identificação de

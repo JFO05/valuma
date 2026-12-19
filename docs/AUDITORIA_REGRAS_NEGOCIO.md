@@ -251,10 +251,14 @@ Opção A: manter fixo — simples, mas ignora diferenças reais de risco/setor 
 Opção B: parametrizar por setor/porte — mais realista, mas exige definir uma tabela de referência de múltiplos (dado novo a coletar/decidir) e aumenta a complexidade do motor.
 Consequência de cada opção: A mantém o MVP simples, mas é uma limitação fácil de questionar na banca (resposta pronta: "simplificação deliberada de escopo"); B fortalece a defesa técnica, mas exige mais tempo de implementação e uma fonte de dados de múltiplos setoriais.
 
+> **Decisão tomada (2026-12-18): Opção B**, implementada no Motor Especialista — ver RG-72/RG-76/RG-77 em `docs/REGRAS_NEGOCIO_VALUMA_V3.md`. A tabela de múltiplos por setor é explicitamente rotulada como estimativa ilustrativa/genérica, não dado de mercado auditado (não há fonte de dados de mercado plugada no projeto). Opção A permanece o comportamento do Motor Essencial/Configurável, inalterado — a Opção B só se aplica quando o usuário ativa o Motor Especialista e o múltiplo setorial.
+
 **DEC-02 — O DCF simplificado (sem valor terminal, com EBITDA bruto como proxy de fluxo de caixa) deve continuar assim, ou ganhar um valor terminal (Gordon Growth)?**
 Opção A: manter como está — sem perpetuidade, simples, já documentado como premissa deliberada; subestima empresas em continuidade.
 Opção B: adicionar valor terminal — mais correto financeiramente, mas exige definir uma taxa de crescimento perpétuo (menor que a taxa de desconto) e mais uma constante a justificar.
 Consequência de cada opção: A é rápido, mas o número final tende a ser mais conservador que o "correto"; B fortalece a defesa técnica, mas é mais trabalho e mais uma decisão de negócio (a taxa de perpetuidade).
+
+> **Decisão tomada (2026-12-18): Opção B**, implementada no Motor Especialista — ver RG-72/RG-73 em `docs/REGRAS_NEGOCIO_VALUMA_V3.md`. A taxa de crescimento perpétuo é informada pelo usuário por processo, com o invariante `g < taxaDesconto` validado explicitamente (bloqueia a geração em vez de produzir um valor sem significado). Opção A permanece o comportamento do Motor Essencial/Configurável, inalterado.
 
 **DEC-03 — Métodos baseados em EBITDA (Múltiplo, DCF) devem tratar EBITDA-base negativo como "método não aplicável", ou continuar calculando literalmente (podendo gerar valuation negativo)?**
 Opção A: manter o cálculo literal — zero esforço, mas produz números difíceis de interpretar para empresas deficitárias (comuns em PME).

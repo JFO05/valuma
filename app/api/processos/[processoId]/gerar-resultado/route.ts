@@ -64,7 +64,11 @@ export async function POST(
   // verificarCamposObrigatorios acima — a rota é alcançável por qualquer
   // request HTTP. O Motor Essencial sempre passa (pesos fixos já somam 100%).
   const configuracaoCalculo = configuracaoMotorParaCalculo(dados.motor.configuracao);
-  if (!configuracaoMotorValida(dados.motor.tipo, configuracaoCalculo)) {
+  if (
+    !configuracaoMotorValida(dados.motor.tipo, configuracaoCalculo, {
+      dre: dados.financeiro.dre,
+    })
+  ) {
     return NextResponse.json(
       {
         error:
@@ -114,6 +118,12 @@ export async function POST(
         dividaFinanceiraTotal: valuation.dividaFinanceiraTotal,
         caixaEquivalentes: valuation.caixaEquivalentes,
         dividaLiquida: valuation.dividaLiquida,
+        vpValorTerminal: valuation.vpValorTerminal,
+        crescimentoDcfEfetivo: valuation.crescimentoDcfEfetivo,
+        origemCrescimentoAplicada: valuation.origemCrescimentoAplicada,
+        taxaDescontoEfetiva: valuation.taxaDescontoEfetiva,
+        multiploEbitdaEfetivo: valuation.multiploEbitdaEfetivo,
+        multiploSetorialAplicado: valuation.multiploSetorialAplicado,
       },
     },
   };
