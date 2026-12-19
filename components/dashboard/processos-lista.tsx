@@ -170,6 +170,7 @@ export function ProcessosLista({ processos }: { processos: ProcessoResumo[] }) {
                     ...(processo.temResultado
                       ? [{ label: "Ver resultado", href: `/processos/${processo.id}/resultado` }]
                       : []),
+                    { label: "Documentos de M&A", href: `/processos/${processo.id}/documentos` },
                     {
                       label: "Excluir processo",
                       destrutivo: true,

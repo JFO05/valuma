@@ -12,7 +12,8 @@
     "regras:test": "tsx scripts/testar-regras-negocio.ts",
     "motor:test": "tsx scripts/testar-motor.ts",
     "colaboracao:test": "tsx scripts/testar-colaboracao.ts",
-    "test": "npm run valuation:test && npm run prontidao:test && npm run regras:test && npm run motor:test && npm run colaboracao:test"
+    "documentos:test": "tsx scripts/testar-documentos.ts",
+    "test": "npm run valuation:test && npm run prontidao:test && npm run regras:test && npm run motor:test && npm run colaboracao:test && npm run documentos:test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.125.0",

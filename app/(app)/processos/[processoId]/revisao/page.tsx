@@ -54,6 +54,9 @@ export default async function RevisaoPage({
         <Link href={`/processos/${processoId}/resultado`} className={linkClass}>
           Ver resultado →
         </Link>
+        <Link href={`/processos/${processoId}/documentos`} className={linkClass}>
+          Documentos de M&amp;A →
+        </Link>
       </div>
 
       <div>

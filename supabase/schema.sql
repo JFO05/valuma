@@ -728,3 +728,118 @@ alter policy "validacoes_select_dono" on public.validacoes_profissionais to auth
 alter policy "validacoes_select_colaborador" on public.validacoes_profissionais to authenticated;
 alter policy "validacoes_insert_colaborador" on public.validacoes_profissionais to authenticated;
 alter policy "validacoes_update_colaborador" on public.validacoes_profissionais to authenticated;
+
+-- =============================================================================
+-- MIGRAÇÃO: V5 — Documentos automáticos (RG-84 a RG-91)
+-- =============================================================================
+-- Teaser, NDA e rascunho de IM gerados a partir do processo. Um documento
+-- vigente por tipo (regenerar substitui). `secoes` guarda só as seções de
+-- texto (editáveis); números ficam em seções renderizadas pelo código a
+-- partir dos dados atuais (RG-84), nunca persistidos aqui. Aditiva.
+
+create table public.documentos_gerados (
+  id uuid primary key default gen_random_uuid(),
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  tipo text not null check (tipo in ('teaser', 'nda', 'im')),
+  secoes jsonb not null default '[]'::jsonb,
+  modelo text not null,
+  gerado_em timestamptz not null default now(),
+  editado_em timestamptz,
+  dados_atualizados_em timestamptz,
+  resultado_atualizado_em timestamptz,
+  constraint documentos_gerados_processo_tipo_key unique (processo_id, tipo)
+);
+
+comment on table public.documentos_gerados is 'Documentos de M&A gerados para um processo (RG-84 a RG-91). secoes = [{chave, titulo, conteudo}] só de texto; modelo = modelo de IA ou versão do template (NDA).';
+comment on column public.documentos_gerados.dados_atualizados_em is 'MAX(intake_data.atualizado_em) no momento da geração — documento desatualizado quando o intake muda depois (RG-89).';
+
+create index documentos_gerados_processo_id_idx on public.documentos_gerados (processo_id);
+
+create table public.validacoes_documentos (
+  id uuid primary key default gen_random_uuid(),
+  colaborador_id uuid not null references public.colaboradores_processo (id) on delete cascade,
+  documento_id uuid not null references public.documentos_gerados (id) on delete cascade,
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  status text not null check (status in ('validado', 'com_ressalvas', 'nao_validado')),
+  comentario text not null default '',
+  registro_profissional text not null default '',
+  atualizado_em timestamptz not null default now(),
+  constraint validacoes_documentos_colaborador_documento_key unique (colaborador_id, documento_id),
+  constraint validacoes_documentos_comentario_obrigatorio
+    check (status = 'validado' or length(trim(comentario)) > 0)
+);
+
+comment on table public.validacoes_documentos is 'Validação de um documento gerado pelo profissional convidado (RG-90) — declaração dele, não certificação do ValuM&A.';
+
+create trigger set_validacoes_documentos_atualizado_em
+  before update on public.validacoes_documentos
+  for each row
+  execute function public.set_atualizado_em();
+
+create function public.sou_o_colaborador_do_documento(
+  p_colaborador_id uuid,
+  p_documento_id uuid,
+  p_processo_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.colaboradores_processo c
+    join public.documentos_gerados d on d.processo_id = c.processo_id
+    where c.id = p_colaborador_id
+      and d.id = p_documento_id
+      and c.processo_id = p_processo_id
+      and c.status = 'ativo'
+      and c.email = public.meu_email_confirmado()
+  );
+$$;
+
+revoke execute on function public.sou_o_colaborador_do_documento(uuid, uuid, uuid) from public, anon;
+grant execute on function public.sou_o_colaborador_do_documento(uuid, uuid, uuid) to authenticated;
+
+alter table public.documentos_gerados enable row level security;
+
+create policy "documentos_gerados_select_dono" on public.documentos_gerados
+  for select to authenticated
+  using (public.sou_dono_processo(processo_id));
+
+create policy "documentos_gerados_insert_dono" on public.documentos_gerados
+  for insert to authenticated
+  with check (public.sou_dono_processo(processo_id));
+
+create policy "documentos_gerados_update_dono" on public.documentos_gerados
+  for update to authenticated
+  using (public.sou_dono_processo(processo_id))
+  with check (public.sou_dono_processo(processo_id));
+
+create policy "documentos_gerados_delete_dono" on public.documentos_gerados
+  for delete to authenticated
+  using (public.sou_dono_processo(processo_id));
+
+create policy "documentos_gerados_select_colaborador" on public.documentos_gerados
+  for select to authenticated
+  using (public.sou_colaborador_ativo(processo_id));
+
+alter table public.validacoes_documentos enable row level security;
+
+create policy "validacoes_documentos_select_dono" on public.validacoes_documentos
+  for select to authenticated
+  using (public.sou_dono_processo(processo_id));
+
+create policy "validacoes_documentos_select_colaborador" on public.validacoes_documentos
+  for select to authenticated
+  using (public.sou_o_colaborador_do_documento(colaborador_id, documento_id, processo_id));
+
+create policy "validacoes_documentos_insert_colaborador" on public.validacoes_documentos
+  for insert to authenticated
+  with check (public.sou_o_colaborador_do_documento(colaborador_id, documento_id, processo_id));
+
+create policy "validacoes_documentos_update_colaborador" on public.validacoes_documentos
+  for update to authenticated
+  using (public.sou_o_colaborador_do_documento(colaborador_id, documento_id, processo_id))
+  with check (public.sou_o_colaborador_do_documento(colaborador_id, documento_id, processo_id));
