@@ -5,10 +5,10 @@ const ETAPAS = [
 ];
 
 /**
- * Seção nova (RG-53, posição 6) — só comunica que existe uma etapa
- * posterior de validação profissional (RG-05), sem criar nenhum workflow,
- * portal ou integração para isso (fora de escopo — RG-56). Visual
- * consistente com "Como funciona" da landing (número + texto).
+ * Seção RG-53 (posição 6) — comunica as etapas posteriores de validação
+ * profissional (RG-05). O fluxo de convite e validação em si fica em
+ * components/colaboracao/profissionais-convidados.tsx (RG-78 a RG-83, v4.0).
+ * Visual consistente com "Como funciona" da landing (número + texto).
  */
 export function ProximasEtapas() {
   return (

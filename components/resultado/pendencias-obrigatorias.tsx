@@ -13,9 +13,12 @@ import type { PendenciaObrigatoria } from "@/lib/valuation/campos-obrigatorios";
 export function PendenciasObrigatorias({
   processoId,
   pendencias,
+  podeEditar = true,
 }: {
   processoId: string;
   pendencias: PendenciaObrigatoria[];
+  /** false para o profissional convidado (RG-79) — lista sem links de edição do intake. */
+  podeEditar?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-left dark:border-amber-900 dark:bg-amber-950">
@@ -26,12 +29,18 @@ export function PendenciasObrigatorias({
       <ul className="flex flex-col gap-1.5">
         {pendencias.map((pendencia) => (
           <li key={`${pendencia.fase}-${pendencia.campo}`}>
-            <Link
-              href={`/intake/${processoId}/${pendencia.fase}#${pendencia.campo}`}
-              className="text-sm text-amber-900 underline dark:text-amber-200"
-            >
-              {pendencia.label} — etapa {FASE_LABELS[pendencia.fase]}
-            </Link>
+            {podeEditar ? (
+              <Link
+                href={`/intake/${processoId}/${pendencia.fase}#${pendencia.campo}`}
+                className="text-sm text-amber-900 underline dark:text-amber-200"
+              >
+                {pendencia.label} — etapa {FASE_LABELS[pendencia.fase]}
+              </Link>
+            ) : (
+              <span className="text-sm text-amber-900 dark:text-amber-200">
+                {pendencia.label} — etapa {FASE_LABELS[pendencia.fase]}
+              </span>
+            )}
           </li>
         ))}
       </ul>

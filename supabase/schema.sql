@@ -507,3 +507,193 @@ alter table public.intake_data add constraint intake_data_fase_check
 alter table public.resultados add column if not exists motor_snapshot jsonb;
 
 comment on column public.resultados.motor_snapshot is 'Snapshot {tipo, configuracao} do Motor de Análise usado para gerar este resultado (V2) — independente da fase "motor" atual do intake. NULL = resultado legado (anterior ao Motor de Análise), tratado como Motor Essencial.';
+
+-- =============================================================================
+-- MIGRAÇÃO: V4 — Portal do contador/advogado (RG-78 a RG-83)
+-- =============================================================================
+-- O dono de um processo convida um profissional pelo e-mail; o acesso
+-- (somente leitura + registro de validação) é liberado para quem estiver
+-- logado com ESSE e-mail, já confirmado. Aditiva: sem nenhuma linha em
+-- colaboradores_processo, ninguém ganha acesso novo a nada.
+--
+-- SEGURANÇA: depende de "Confirm email" estar LIGADO no Supabase Auth. Com
+-- autoconfirm, email_confirmed_at vem preenchido sem prova de posse do
+-- e-mail, e qualquer pessoa poderia se cadastrar com o e-mail do contador.
+
+create table public.colaboradores_processo (
+  id uuid primary key default gen_random_uuid(),
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  email text not null check (email = lower(trim(email)) and email <> ''),
+  papel text not null check (papel in ('contador', 'advogado')),
+  status text not null default 'ativo' check (status in ('ativo', 'revogado')),
+  convidado_em timestamptz not null default now(),
+  revogado_em timestamptz
+);
+
+comment on table public.colaboradores_processo is 'Profissionais (contador/advogado) convidados pelo dono para revisar um processo (RG-78). Revogar marca status=revogado — nunca apaga, para preservar o histórico da validação (RG-83).';
+
+create index colaboradores_processo_processo_id_idx on public.colaboradores_processo (processo_id);
+create index colaboradores_processo_email_idx on public.colaboradores_processo (email);
+create unique index colaboradores_processo_ativo_unico
+  on public.colaboradores_processo (processo_id, email, papel)
+  where status = 'ativo';
+
+create table public.validacoes_profissionais (
+  id uuid primary key default gen_random_uuid(),
+  colaborador_id uuid not null unique references public.colaboradores_processo (id) on delete cascade,
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  status text not null check (status in ('validado', 'com_ressalvas', 'nao_validado')),
+  comentario text not null default '',
+  registro_profissional text not null default '',
+  atualizado_em timestamptz not null default now(),
+  constraint validacoes_comentario_obrigatorio
+    check (status = 'validado' or length(trim(comentario)) > 0)
+);
+
+comment on table public.validacoes_profissionais is 'Declaração do profissional convidado sobre o processo (RG-81) — uma vigente por convite (upsert). Não é certificação do ValuM&A; registro_profissional (CRC/OAB) é autodeclarado e não verificado.';
+
+create trigger set_validacoes_atualizado_em
+  before update on public.validacoes_profissionais
+  for each row
+  execute function public.set_atualizado_em();
+
+-- Funções security definer: as policies de processos/intake_data/resultados
+-- precisam consultar colaboradores_processo, cuja policy de dono consulta
+-- processos — chamadas diretas entre policies dariam "infinite recursion".
+
+create function public.meu_email_confirmado()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select lower(u.email)
+  from auth.users u
+  where u.id = auth.uid()
+    and u.email_confirmed_at is not null;
+$$;
+
+create function public.sou_dono_processo(p_processo_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.processos p
+    where p.id = p_processo_id
+      and p.user_id = auth.uid()
+  );
+$$;
+
+create function public.sou_colaborador_ativo(p_processo_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.colaboradores_processo c
+    where c.processo_id = p_processo_id
+      and c.status = 'ativo'
+      and c.email = public.meu_email_confirmado()
+  );
+$$;
+
+-- Variante por texto para storage.objects: o primeiro segmento do path é o
+-- processo_id, mas um cast direto para uuid falharia em qualquer objeto fora
+-- desse padrão.
+create function public.sou_colaborador_ativo_pasta(p_pasta text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.colaboradores_processo c
+    where c.processo_id::text = p_pasta
+      and c.status = 'ativo'
+      and c.email = public.meu_email_confirmado()
+  );
+$$;
+
+create function public.sou_o_colaborador(p_colaborador_id uuid, p_processo_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.colaboradores_processo c
+    where c.id = p_colaborador_id
+      and c.processo_id = p_processo_id
+      and c.status = 'ativo'
+      and c.email = public.meu_email_confirmado()
+  );
+$$;
+
+-- Leitura para o colaborador ativo (RG-79). Insert/update/delete continuam
+-- exclusivos do dono pelas policies *_own já existentes.
+
+create policy "processos_select_colaborador" on public.processos
+  for select
+  using (public.sou_colaborador_ativo(id));
+
+create policy "intake_data_select_colaborador" on public.intake_data
+  for select
+  using (public.sou_colaborador_ativo(processo_id));
+
+create policy "resultados_select_colaborador" on public.resultados
+  for select
+  using (public.sou_colaborador_ativo(processo_id));
+
+create policy "documentos_intake_select_colaborador"
+on storage.objects for select
+to authenticated
+using (
+  bucket_id = 'documentos-intake'
+  and public.sou_colaborador_ativo_pasta((storage.foldername(name))[1])
+);
+
+alter table public.colaboradores_processo enable row level security;
+
+create policy "colaboradores_select_dono" on public.colaboradores_processo
+  for select
+  using (public.sou_dono_processo(processo_id));
+
+create policy "colaboradores_insert_dono" on public.colaboradores_processo
+  for insert
+  with check (public.sou_dono_processo(processo_id));
+
+create policy "colaboradores_update_dono" on public.colaboradores_processo
+  for update
+  using (public.sou_dono_processo(processo_id))
+  with check (public.sou_dono_processo(processo_id));
+
+create policy "colaboradores_select_proprio" on public.colaboradores_processo
+  for select
+  using (email = public.meu_email_confirmado());
+
+alter table public.validacoes_profissionais enable row level security;
+
+create policy "validacoes_select_dono" on public.validacoes_profissionais
+  for select
+  using (public.sou_dono_processo(processo_id));
+
+create policy "validacoes_select_colaborador" on public.validacoes_profissionais
+  for select
+  using (public.sou_o_colaborador(colaborador_id, processo_id));
+
+create policy "validacoes_insert_colaborador" on public.validacoes_profissionais
+  for insert
+  with check (public.sou_o_colaborador(colaborador_id, processo_id));
+
+create policy "validacoes_update_colaborador" on public.validacoes_profissionais
+  for update
+  using (public.sou_o_colaborador(colaborador_id, processo_id))
+  with check (public.sou_o_colaborador(colaborador_id, processo_id));

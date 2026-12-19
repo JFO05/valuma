@@ -481,6 +481,8 @@ Cada regra é identificada como **RG-NN**. Quando fizer sentido, traz **Regra**,
 **Impacto esperado:** nenhuma dessas funcionalidades deve ser implementada nem proposta durante a implementação da v1.0, mesmo que pareça uma extensão natural de alguma regra acima.
 **Critério de aceite:** nenhuma dessas funcionalidades aparece no código, na interface ou na documentação como algo implementado ou planejado para esta versão.
 
+> **Superações posteriores (fase de produto real, pós-TCC)** — esta regra permanece como registro histórico do escopo da v1.0. Itens desta lista implementados depois: WACC setorial/Gordon Growth/múltiplos por setor (parcialmente, como Motor Especialista — RG-72 a RG-77 em `docs/REGRAS_NEGOCIO_VALUMA_V3.md`); portal de revisão profissional (RG-78 a RG-83 em `docs/REGRAS_NEGOCIO_VALUMA_V4.md`). Os demais itens continuam fora de escopo.
+
 ---
 
 ## Índice de rastreabilidade

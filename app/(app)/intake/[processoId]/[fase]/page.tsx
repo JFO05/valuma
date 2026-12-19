@@ -39,12 +39,18 @@ export default async function IntakeFasePage({
   // — por isso um 404 aqui cobre "não existe" e "não é seu" sem distinguir.
   const { data: processo, error: processoError } = await supabase
     .from("processos")
-    .select("id, nome_empresa")
+    .select("id, nome_empresa, user_id")
     .eq("id", processoId)
     .maybeSingle();
 
   if (processoError || !processo) {
     notFound();
+  }
+
+  // Profissional convidado (RG-79) enxerga o processo pela RLS, mas nunca
+  // edita o intake — vai para a visão somente leitura.
+  if (processo.user_id !== user.id) {
+    redirect(`/processos/${processoId}/revisao`);
   }
 
   const { data: intakeRows } = await supabase

@@ -21,6 +21,9 @@ import { PendenciasObrigatorias } from "@/components/resultado/pendencias-obriga
 import { BaixarPdfButton } from "@/components/resultado/baixar-pdf-button";
 import { ProximasEtapas } from "@/components/resultado/proximas-etapas";
 import { ResultadoDesatualizadoBanner, ResultadoLegadoBanner } from "@/components/resultado/avisos-resultado";
+import { ProfissionaisConvidados } from "@/components/colaboracao/profissionais-convidados";
+import { ValidacoesBanner } from "@/components/colaboracao/validacoes-banner";
+import { carregarProfissionaisDoProcesso } from "@/lib/colaboracao/acesso";
 
 /** Texto oficial (RG-55) — presente em toda tela de resultado e no PDF gerado a partir dela. */
 const DISCLAIMER_OFICIAL =
@@ -43,13 +46,17 @@ export default async function ResultadoPage({
 
   const { data: processo, error: processoError } = await supabase
     .from("processos")
-    .select("id, nome_empresa")
+    .select("id, nome_empresa, user_id")
     .eq("id", processoId)
     .maybeSingle();
 
   if (processoError || !processo) {
     notFound();
   }
+
+  // Profissional convidado (RG-79) enxerga este resultado pela RLS, mas
+  // nunca gera, recalcula ou edita o intake.
+  const souDono = processo.user_id === user.id;
 
   const { data: resultadoRow } = await supabase
     .from("resultados")
@@ -83,6 +90,8 @@ export default async function ResultadoPage({
   }
 
   const resultadoLegado = resultado !== null && ehResultadoLegado(resultado);
+  const resultadoAtualizadoEm: string | null = resultadoRow?.atualizado_em ?? null;
+  const profissionais = souDono ? await carregarProfissionaisDoProcesso(supabase, processoId) : [];
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
@@ -101,10 +110,10 @@ export default async function ResultadoPage({
           ← Voltar para o Dashboard
         </Link>
         <Link
-          href={`/intake/${processoId}/perfil`}
+          href={souDono ? `/intake/${processoId}/perfil` : `/processos/${processoId}/revisao`}
           className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:border-accent/50 hover:text-accent dark:border-zinc-700 dark:text-zinc-300"
         >
-          ← Editar dados do intake
+          {souDono ? "← Editar dados do intake" : "← Voltar para a revisão"}
         </Link>
       </div>
 
@@ -121,13 +130,17 @@ export default async function ResultadoPage({
             processoId={processoId}
             nomeEmpresa={processo.nome_empresa}
             pendencias={pendencias}
+            podeGerar={souDono}
           />
         </Reveal>
       ) : (
         <div className="flex flex-col gap-8">
-          {resultadoLegado && <ResultadoLegadoBanner processoId={processoId} />}
+          {resultadoLegado && <ResultadoLegadoBanner processoId={processoId} podeRecalcular={souDono} />}
           {!resultadoLegado && resultadoDesatualizado && (
-            <ResultadoDesatualizadoBanner processoId={processoId} />
+            <ResultadoDesatualizadoBanner processoId={processoId} podeRecalcular={souDono} />
+          )}
+          {souDono && (
+            <ValidacoesBanner profissionais={profissionais} resultadoAtualizadoEm={resultadoAtualizadoEm} />
           )}
 
           {/* 1. Estimativa preliminar de Equity Value */}
@@ -158,7 +171,7 @@ export default async function ResultadoPage({
                 <h3 className="mb-3 text-sm font-semibold text-ink dark:text-zinc-50">
                   O que ainda falta
                 </h3>
-                <PendenciasProntidao processoId={processoId} prontidao={prontidaoAoVivo} />
+                <PendenciasProntidao processoId={processoId} prontidao={prontidaoAoVivo} podeEditar={souDono} />
               </div>
             </section>
           </Reveal>
@@ -174,7 +187,7 @@ export default async function ResultadoPage({
               <h2 className="mb-3 text-lg font-semibold text-ink dark:text-zinc-50">
                 Análise Estratégica
               </h2>
-              <AnaliseIaCards analiseIA={resultado.analiseIA} processoId={processoId} />
+              <AnaliseIaCards analiseIA={resultado.analiseIA} processoId={processoId} podeRecalcular={souDono} />
             </section>
           </Reveal>
 
@@ -200,32 +213,44 @@ export default async function ResultadoPage({
             {DISCLAIMER_OFICIAL}
           </p>
 
-          <div className="print:hidden flex flex-col items-center gap-2 border-t border-zinc-100 pt-6 dark:border-zinc-800">
-            {pendencias.length > 0 ? (
-              <>
-                <p className="text-sm text-zinc-500">
-                  Algumas informações obrigatórias foram removidas do intake
-                  desde a última geração:
-                </p>
-                <PendenciasObrigatorias processoId={processoId} pendencias={pendencias} />
-              </>
-            ) : (
-              !resultadoDesatualizado &&
-              !resultadoLegado && (
+          {souDono && (
+            <div className="print:hidden flex flex-col items-center gap-2 border-t border-zinc-100 pt-6 dark:border-zinc-800">
+              {pendencias.length > 0 ? (
                 <>
                   <p className="text-sm text-zinc-500">
-                    Mudou algo no intake? Recalcule para atualizar o resultado.
+                    Algumas informações obrigatórias foram removidas do intake
+                    desde a última geração:
                   </p>
-                  <GerarResultadoButton
-                    processoId={processoId}
-                    label="Recalcular Resultado"
-                    variante="secundario"
-                  />
+                  <PendenciasObrigatorias processoId={processoId} pendencias={pendencias} />
                 </>
-              )
-            )}
-          </div>
+              ) : (
+                !resultadoDesatualizado &&
+                !resultadoLegado && (
+                  <>
+                    <p className="text-sm text-zinc-500">
+                      Mudou algo no intake? Recalcule para atualizar o resultado.
+                    </p>
+                    <GerarResultadoButton
+                      processoId={processoId}
+                      label="Recalcular Resultado"
+                      variante="secundario"
+                    />
+                  </>
+                )
+              )}
+            </div>
+          )}
         </div>
+      )}
+
+      {souDono && (
+        <Reveal delayMs={200}>
+          <ProfissionaisConvidados
+            processoId={processoId}
+            profissionais={profissionais}
+            resultadoAtualizadoEm={resultadoAtualizadoEm}
+          />
+        </Reveal>
       )}
     </div>
   );

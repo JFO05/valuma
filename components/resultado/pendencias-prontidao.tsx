@@ -31,9 +31,12 @@ const FASE_DIMENSAO: Record<keyof ResultadoProntidao["dimensoes"], FaseIntake> =
 export function PendenciasProntidao({
   processoId,
   prontidao,
+  podeEditar = true,
 }: {
   processoId: string;
   prontidao: ResultadoProntidao;
+  /** false para o profissional convidado (RG-79) — sem links de edição do intake. */
+  podeEditar?: boolean;
 }) {
   const dimensoesComPendencia = (
     Object.keys(prontidao.dimensoes) as (keyof ResultadoProntidao["dimensoes"])[]
@@ -73,12 +76,14 @@ export function PendenciasProntidao({
                   {dimensao.pendencias.length} de {dimensao.esperados} informações
                   ({dimensao.validos} preenchidas, {dimensao.nota.toFixed(0)}%)
                 </span>
-                <Link
-                  href={`/intake/${processoId}/${FASE_DIMENSAO[dimensao.chave]}#${ancoraDoItemProntidao(dimensao.pendencias[0])}`}
-                  className="w-fit shrink-0 text-ink underline dark:text-accent"
-                >
-                  Completar em {FASE_LABELS[FASE_DIMENSAO[dimensao.chave]]}
-                </Link>
+                {podeEditar && (
+                  <Link
+                    href={`/intake/${processoId}/${FASE_DIMENSAO[dimensao.chave]}#${ancoraDoItemProntidao(dimensao.pendencias[0])}`}
+                    className="w-fit shrink-0 text-ink underline dark:text-accent"
+                  >
+                    Completar em {FASE_LABELS[FASE_DIMENSAO[dimensao.chave]]}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
@@ -101,12 +106,14 @@ export function PendenciasProntidao({
                   {dimensao.alertas.length === 1 ? "informação precisa" : "informações precisam"}{" "}
                   de revisão — {dimensao.alertas.map((a) => a.label).join(", ")}
                 </span>
-                <Link
-                  href={`/intake/${processoId}/${FASE_DIMENSAO[dimensao.chave]}#${ancoraDoItemProntidao(dimensao.alertas[0])}`}
-                  className="w-fit shrink-0 text-amber-900 underline dark:text-amber-200"
-                >
-                  Revisar em {FASE_LABELS[FASE_DIMENSAO[dimensao.chave]]}
-                </Link>
+                {podeEditar && (
+                  <Link
+                    href={`/intake/${processoId}/${FASE_DIMENSAO[dimensao.chave]}#${ancoraDoItemProntidao(dimensao.alertas[0])}`}
+                    className="w-fit shrink-0 text-amber-900 underline dark:text-amber-200"
+                  >
+                    Revisar em {FASE_LABELS[FASE_DIMENSAO[dimensao.chave]]}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

@@ -4,7 +4,16 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { FASES_INTAKE } from "@/lib/intake/fases";
 import { ProcessosLista } from "@/components/dashboard/processos-lista";
+import {
+  ProcessosCompartilhadosLista,
+  type ProcessoCompartilhado,
+} from "@/components/colaboracao/processos-compartilhados-lista";
 import { Reveal } from "@/components/ui/reveal";
+import {
+  normalizarEmail,
+  type PapelProfissional,
+  type StatusValidacao,
+} from "@/lib/colaboracao/schema";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -23,10 +32,40 @@ export default async function DashboardPage() {
     .eq("id", user.id)
     .single();
 
+  // Filtro explícito de dono: desde o portal do contador/advogado (RG-79) a
+  // RLS de processos também libera leitura para colaboradores — sem este
+  // filtro, processos compartilhados apareceriam aqui com ações de dono.
   const { data: processos } = await supabase
     .from("processos")
     .select("id, nome_empresa, status, created_at, updated_at")
+    .eq("user_id", user.id)
     .order("created_at", { ascending: false });
+
+  const { data: convitesRows, error: convitesError } = user.email
+    ? await supabase
+        .from("colaboradores_processo")
+        .select("processo_id, papel, processos(nome_empresa), validacoes_profissionais(status)")
+        .eq("email", normalizarEmail(user.email))
+        .eq("status", "ativo")
+        .order("convidado_em", { ascending: false })
+    : { data: [], error: null };
+
+  if (convitesError) {
+    throw new Error(`Não foi possível carregar os processos compartilhados: ${convitesError.message}`);
+  }
+
+  const processosCompartilhados: ProcessoCompartilhado[] = (convitesRows ?? []).map((convite) => {
+    const processo = Array.isArray(convite.processos) ? convite.processos[0] : convite.processos;
+    const validacao = Array.isArray(convite.validacoes_profissionais)
+      ? convite.validacoes_profissionais[0]
+      : convite.validacoes_profissionais;
+    return {
+      processoId: convite.processo_id,
+      nomeEmpresa: processo?.nome_empresa ?? "Processo",
+      papel: convite.papel as PapelProfissional,
+      statusValidacao: (validacao?.status as StatusValidacao | undefined) ?? null,
+    };
+  });
 
   const processoIds = (processos ?? []).map((p) => p.id);
 
@@ -165,6 +204,20 @@ export default async function DashboardPage() {
         </h2>
         <ProcessosLista processos={processosResumo} />
       </Reveal>
+
+      {processosCompartilhados.length > 0 && (
+        <Reveal delayMs={140} className="flex flex-col gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-ink dark:text-zinc-50">
+              Compartilhados comigo
+            </h2>
+            <p className="text-sm text-zinc-500">
+              Processos em que você foi convidado como profissional para revisar e validar.
+            </p>
+          </div>
+          <ProcessosCompartilhadosLista processos={processosCompartilhados} />
+        </Reveal>
+      )}
     </div>
   );
 }

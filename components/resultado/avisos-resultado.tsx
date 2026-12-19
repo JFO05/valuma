@@ -7,7 +7,14 @@ import { GerarResultadoButton } from "@/components/resultado/gerar-resultado-but
  * geração de resultado) e o MAX(intake_data.atualizado_em) do processo.
  * Visual âmbar (alerta), nunca vermelho/erro — item 27 do redesign.
  */
-export function ResultadoDesatualizadoBanner({ processoId }: { processoId: string }) {
+export function ResultadoDesatualizadoBanner({
+  processoId,
+  podeRecalcular = true,
+}: {
+  processoId: string;
+  /** false para o profissional convidado (RG-79) — só o dono recalcula. */
+  podeRecalcular?: boolean;
+}) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center dark:border-amber-900 dark:bg-amber-950">
       <div className="flex items-center gap-2">
@@ -15,11 +22,14 @@ export function ResultadoDesatualizadoBanner({ processoId }: { processoId: strin
           !
         </span>
         <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
-          Os dados foram alterados após a última análise. Recalcule o
-          resultado para atualizar os valores.
+          {podeRecalcular
+            ? "Os dados foram alterados após a última análise. Recalcule o resultado para atualizar os valores."
+            : "Os dados foram alterados após a última análise. O responsável pelo processo ainda não recalculou o resultado."}
         </p>
       </div>
-      <GerarResultadoButton processoId={processoId} label="Recalcular análise" variante="secundario" />
+      {podeRecalcular && (
+        <GerarResultadoButton processoId={processoId} label="Recalcular análise" variante="secundario" />
+      )}
     </div>
   );
 }
@@ -29,7 +39,14 @@ export function ResultadoDesatualizadoBanner({ processoId }: { processoId: strin
  * reinterpretados silenciosamente como Equity Value v1 (resultados antigos
  * podiam misturar Enterprise Value e Equity Value sem distinção).
  */
-export function ResultadoLegadoBanner({ processoId }: { processoId: string }) {
+export function ResultadoLegadoBanner({
+  processoId,
+  podeRecalcular = true,
+}: {
+  processoId: string;
+  /** false para o profissional convidado (RG-79) — só o dono recalcula. */
+  podeRecalcular?: boolean;
+}) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center dark:border-amber-900 dark:bg-amber-950">
       <div className="flex items-center gap-2">
@@ -37,11 +54,14 @@ export function ResultadoLegadoBanner({ processoId }: { processoId: string }) {
           !
         </span>
         <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
-          Este resultado foi calculado utilizando uma versão anterior do
-          modelo. Recalcule a análise para atualizar.
+          {podeRecalcular
+            ? "Este resultado foi calculado utilizando uma versão anterior do modelo. Recalcule a análise para atualizar."
+            : "Este resultado foi calculado utilizando uma versão anterior do modelo. O responsável pelo processo ainda não recalculou a análise."}
         </p>
       </div>
-      <GerarResultadoButton processoId={processoId} label="Recalcular análise" variante="secundario" />
+      {podeRecalcular && (
+        <GerarResultadoButton processoId={processoId} label="Recalcular análise" variante="secundario" />
+      )}
     </div>
   );
 }

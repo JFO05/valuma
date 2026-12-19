@@ -35,9 +35,12 @@ function analiseFalhou(analiseIA: AnaliseIA): boolean {
 export function AnaliseIaCards({
   analiseIA,
   processoId,
+  podeRecalcular = true,
 }: {
   analiseIA: AnaliseIA;
   processoId: string;
+  /** false para o profissional convidado (RG-79) — só o dono regera a análise. */
+  podeRecalcular?: boolean;
 }) {
   if (analiseFalhou(analiseIA)) {
     return (
@@ -46,11 +49,13 @@ export function AnaliseIaCards({
           Análise qualitativa temporariamente indisponível. Os cálculos de
           valuation e Prontidão não foram afetados.
         </p>
-        <GerarResultadoButton
-          processoId={processoId}
-          label="Tentar novamente"
-          variante="secundario"
-        />
+        {podeRecalcular && (
+          <GerarResultadoButton
+            processoId={processoId}
+            label="Tentar novamente"
+            variante="secundario"
+          />
+        )}
       </div>
     );
   }

@@ -30,7 +30,7 @@ export async function POST(
   // para devolver um 404 claro em vez de deixar o restante falhar calado.
   const { data: processo, error: processoError } = await supabase
     .from("processos")
-    .select("id")
+    .select("id, user_id")
     .eq("id", processoId)
     .maybeSingle();
 
@@ -38,6 +38,15 @@ export async function POST(
     return NextResponse.json(
       { error: "Processo não encontrado." },
       { status: 404 },
+    );
+  }
+
+  // Profissional convidado (RG-79) lê o processo, mas só o dono gera ou
+  // recalcula — checado antes de qualquer cálculo ou chamada de IA.
+  if (processo.user_id !== user.id) {
+    return NextResponse.json(
+      { error: "Só o responsável pelo processo pode gerar ou recalcular o resultado." },
+      { status: 403 },
     );
   }
 

@@ -31,6 +31,20 @@ export async function excluirProcesso(processoId: string): Promise<ExcluirProces
     return { success: false, error: "Sessão expirada. Faça login novamente." };
   }
 
+  // Profissional convidado (RG-79) também lê o processo e lista seus
+  // arquivos pela RLS — exclusão é só do dono, confirmada antes de tocar
+  // no Storage.
+  const { data: processo } = await supabase
+    .from("processos")
+    .select("id")
+    .eq("id", processoId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!processo) {
+    return { success: false, error: "Só o responsável pelo processo pode excluí-lo." };
+  }
+
   const { data: arquivos, error: listError } = await supabase.storage
     .from(BUCKET_DOCUMENTOS)
     .list(processoId);
