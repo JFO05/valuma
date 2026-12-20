@@ -3,17 +3,20 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { carregarAcessoProcesso } from "@/lib/colaboracao/acesso";
 import { consolidarDadosProcesso } from "@/lib/valuation/consolidar";
-import { AREA_DD_LABELS, AREAS_DD, itensAplicaveis } from "@/lib/due-diligence/itens";
+import { AREA_DD_LABELS, AREAS_DD, itemDdPorId, itensAplicaveis } from "@/lib/due-diligence/itens";
 import { calcularProgressoDd } from "@/lib/due-diligence/progresso";
 import { pontosDeAtencao } from "@/lib/due-diligence/pontos-atencao";
 import {
   carregarEstadoItensDd,
+  carregarLeiturasDd,
   carregarPerguntasDd,
   carregarRevisoesDd,
   estadoParaProgresso,
 } from "@/lib/due-diligence/carregar";
 import { perguntaAberta } from "@/lib/due-diligence/schema";
 import { PerguntasDd } from "@/components/due-diligence/perguntas-dd";
+import { LeituraDocumentos } from "@/components/due-diligence/leitura-ia";
+import { arquivosDoProcesso } from "@/lib/due-diligence/leitura";
 import { Reveal } from "@/components/ui/reveal";
 import { SomenteLeituraBanner } from "@/components/contratos/somente-leitura-banner";
 import { ResumoDd } from "@/components/due-diligence/resumo-dd";
@@ -37,11 +40,12 @@ export default async function DueDiligencePage({
   const acesso = await carregarAcessoProcesso(supabase, processoId, user);
   if (!acesso) notFound();
 
-  const [dados, estadoItens, revisoes, perguntas] = await Promise.all([
+  const [dados, estadoItens, revisoes, perguntas, leituras] = await Promise.all([
     consolidarDadosProcesso(processoId),
     carregarEstadoItensDd(supabase, processoId),
     carregarRevisoesDd(supabase, processoId),
     carregarPerguntasDd(supabase, processoId),
+    carregarLeiturasDd(supabase, processoId),
   ]);
   const perguntasAbertas = perguntas.filter(perguntaAberta).length;
 
@@ -49,6 +53,14 @@ export default async function DueDiligencePage({
   const estado = estadoParaProgresso(estadoItens);
   const progresso = calcularProgressoDd(itens, estado);
   const pontos = pontosDeAtencao(dados, estado);
+  const arquivos = arquivosDoProcesso(
+    dados.documentos.arquivos,
+    [...estadoItens.values()].map((e) => ({
+      itemId: e.itemId,
+      categoria: itemDdPorId(e.itemId)?.categoriaDocumento ?? null,
+      arquivos: e.arquivos,
+    })),
+  );
   const convites = acesso.meusConvites.map((c) => ({ id: c.id, papel: c.papel }));
 
   return (
@@ -131,6 +143,26 @@ export default async function DueDiligencePage({
           </section>
         );
       })}
+
+      <section
+        id="leitura-ia"
+        className="flex scroll-mt-20 flex-col gap-4 rounded-2xl border border-zinc-900/5 bg-white p-6 dark:border-white/5 dark:bg-zinc-900"
+      >
+        <div>
+          <h2 className="text-lg font-semibold text-ink dark:text-zinc-50">Leitura de documentos pela IA</h2>
+          <p className="mt-1 text-xs text-zinc-500">
+            A IA resume o documento, compara com os dados informados e aponta riscos. É apoio à revisão: confira
+            sempre no documento original. Cada leitura conta no limite mensal de uso de IA do contrato.
+          </p>
+        </div>
+        <LeituraDocumentos
+          processoId={processoId}
+          arquivos={arquivos}
+          leituras={Object.fromEntries(leituras)}
+          podeAnalisar={acesso.podeEditar}
+          titulosItens={Object.fromEntries(itens.map((i) => [i.id, i.titulo]))}
+        />
+      </section>
 
       <section
         id="perguntas"

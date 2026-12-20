@@ -5,7 +5,7 @@
  * [preencher]. Ao mudar o conteúdo de forma relevante, mude VERSAO_TERMOS —
  * todos os usuários são levados a aceitar a versão nova no próximo acesso.
  */
-export const VERSAO_TERMOS = "2026-12-19";
+export const VERSAO_TERMOS = "2026-12-20";
 
 export const TERMOS_PRELIMINARES = true;
 
@@ -60,7 +60,7 @@ export const TERMOS_DE_USO: SecaoLegal[] = [
   {
     titulo: "6. Uso de inteligência artificial",
     paragrafos: [
-      "Algumas funcionalidades usam modelos de inteligência artificial de terceiros para produzir textos, como análises qualitativas, respostas do assistente e rascunhos de documentos. Esses textos podem conter imprecisões e devem ser revisados antes de qualquer uso. Os valores numéricos apresentados são calculados pela plataforma a partir dos dados informados, não pelo modelo de IA.",
+      "Algumas funcionalidades usam modelos de inteligência artificial de terceiros para produzir textos, como análises qualitativas, respostas do assistente, rascunhos de documentos e leituras de documentos anexados na due diligence. Esses textos podem conter imprecisões e devem ser revisados antes de qualquer uso; o que a IA lê de um documento deve ser conferido no próprio documento. Os valores numéricos apresentados são calculados pela plataforma a partir dos dados informados, não pelo modelo de IA, e as leituras de documentos não alteram esses cálculos.",
       "Documentos como o acordo de confidencialidade (NDA) são modelos genéricos e devem ser revisados por advogado antes de assinados.",
     ],
   },
@@ -123,6 +123,7 @@ export const POLITICA_PRIVACIDADE: SecaoLegal[] = [
     paragrafos: [
       "Usamos provedores de infraestrutura para operar a plataforma: banco de dados, autenticação e armazenamento de arquivos (Supabase), hospedagem da aplicação (Vercel) e processamento por inteligência artificial (Anthropic). Esses provedores tratam os dados apenas para prestar o serviço contratado por nós e podem estar localizados fora do Brasil, o que caracteriza transferência internacional de dados, realizada com base nas hipóteses previstas na LGPD.",
       "Para gerar análises, respostas do assistente e rascunhos de documentos, trechos das informações do processo são enviados ao provedor de inteligência artificial. No Teaser, os dados de identificação da empresa não são enviados ao modelo.",
+      "Quando um usuário pede a leitura de um documento pela IA na due diligence, o arquivo inteiro (PDF ou imagem) é enviado ao provedor de inteligência artificial, junto com os dados do processo relacionados a ele. Documentos podem conter dados pessoais de terceiros (por exemplo, sócios, empregados ou clientes); cabe ao cliente pedir a leitura apenas de documentos que possa compartilhar para essa finalidade. Nenhum documento é enviado à IA sem esse pedido.",
       "Dentro da plataforma, as informações de um processo são visíveis aos membros do contrato do processo e aos profissionais convidados por eles. Não vendemos dados pessoais.",
     ],
   },

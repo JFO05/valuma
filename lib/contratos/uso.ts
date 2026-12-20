@@ -1,6 +1,6 @@
 import { FUSO_CONTRATOS } from "@/lib/contratos/vigencia";
 
-export const TIPOS_USO_IA = ["resultado", "teaser", "im", "chat"] as const;
+export const TIPOS_USO_IA = ["resultado", "teaser", "im", "chat", "leitura_documento"] as const;
 export type TipoUsoIa = (typeof TIPOS_USO_IA)[number];
 
 export const TIPO_USO_IA_LABELS: Record<TipoUsoIa, string> = {
@@ -8,6 +8,7 @@ export const TIPO_USO_IA_LABELS: Record<TipoUsoIa, string> = {
   teaser: "Teaser",
   im: "Information Memorandum",
   chat: "Mensagens do assistente",
+  leitura_documento: "Leitura de documento",
 };
 
 /** Mês de referência do limite (YYYY-MM) no fuso de São Paulo — mesmo critério de public.registrar_uso_ia. */

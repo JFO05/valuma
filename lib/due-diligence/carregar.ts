@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StatusItemDd, EstadoDd } from "@/lib/due-diligence/progresso";
 import type { AutorPapelDd, StatusRevisaoDd } from "@/lib/due-diligence/schema";
+import { parseResultadoLeitura, type ResultadoLeitura } from "@/lib/due-diligence/leitura";
 import type { PapelProfissional } from "@/lib/colaboracao/schema";
 
 export interface ArquivoDd {
@@ -132,4 +133,30 @@ export async function carregarPerguntasDd(supabase: SupabaseClient, processoId: 
     respondidaEm: row.respondida_em,
     criadoEm: row.criado_em,
   }));
+}
+
+export interface LeituraDd {
+  path: string;
+  nome: string;
+  resultado: ResultadoLeitura;
+  modelo: string;
+  criadoEm: string;
+}
+
+/** Leituras de documentos pela IA (RG-109), indexadas pelo path do arquivo. */
+export async function carregarLeiturasDd(supabase: SupabaseClient, processoId: string): Promise<Map<string, LeituraDd>> {
+  const { data, error } = await supabase
+    .from("dd_leituras")
+    .select("path, nome, resultado, modelo, criado_em")
+    .eq("processo_id", processoId);
+
+  if (error) throw new Error(`Não foi possível carregar as leituras de documentos: ${error.message}`);
+
+  const mapa = new Map<string, LeituraDd>();
+  for (const row of data ?? []) {
+    const resultado = parseResultadoLeitura(row.resultado);
+    if (!resultado) continue;
+    mapa.set(row.path, { path: row.path, nome: row.nome, resultado, modelo: row.modelo, criadoEm: row.criado_em });
+  }
+  return mapa;
 }

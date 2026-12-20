@@ -1344,3 +1344,85 @@ create policy "dd_perguntas_insert_colaborador" on public.dd_perguntas for inser
   with check (autor_colaborador_id is not null and public.sou_o_colaborador(autor_colaborador_id, processo_id));
 create policy "dd_perguntas_update_equipe" on public.dd_perguntas for update to authenticated
   using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+
+-- =============================================================================
+-- MIGRAÇÃO: V8 fase 3 — Due diligence: leitura de documentos pela IA (RG-109 a RG-111)
+-- =============================================================================
+-- Aditiva. O arquivo é baixado pela rota com a sessão do usuário (policies de
+-- Storage da V6) e enviado à IA só a pedido da equipe com contrato vigente.
+
+-- 1) Novo tipo de uso de IA: leitura de documento (conta no limite do contrato).
+alter table public.uso_ia drop constraint uso_ia_tipo_check;
+alter table public.uso_ia add constraint uso_ia_tipo_check
+  check (tipo in ('resultado', 'teaser', 'im', 'chat', 'leitura_documento'));
+
+create or replace function public.registrar_uso_ia(p_processo_id uuid, p_tipo text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_contrato uuid;
+  v_limite integer;
+  v_usado integer;
+begin
+  if p_tipo not in ('resultado', 'teaser', 'im', 'chat', 'leitura_documento') then
+    raise exception 'tipo de uso inválido: %', p_tipo;
+  end if;
+
+  select p.contrato_id into v_contrato from public.processos p where p.id = p_processo_id;
+  if v_contrato is null then
+    return 'sem_contrato';
+  end if;
+
+  if not (public.pode_editar_processo(p_processo_id)
+          or (p_tipo = 'chat' and public.sou_colaborador_ativo(p_processo_id))) then
+    return 'sem_permissao';
+  end if;
+
+  if not public.contrato_vigente(v_contrato) then
+    return 'sem_contrato';
+  end if;
+
+  select c.limite_ia_mensal into v_limite from public.contratos c where c.id = v_contrato for update;
+
+  select count(*) into v_usado from public.uso_ia u
+  where u.contrato_id = v_contrato
+    and u.criado_em >= (date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo');
+
+  if v_usado >= v_limite then
+    return 'limite_atingido';
+  end if;
+
+  insert into public.uso_ia (contrato_id, processo_id, user_id, tipo)
+  values (v_contrato, p_processo_id, auth.uid(), p_tipo);
+
+  return 'ok';
+end;
+$$;
+
+-- 2) Resultado da leitura, um por arquivo do processo (ler de novo substitui).
+create table public.dd_leituras (
+  id uuid primary key default gen_random_uuid(),
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  path text not null,
+  nome text not null,
+  resultado jsonb not null,
+  modelo text not null,
+  criado_por uuid default auth.uid(),
+  criado_em timestamptz not null default now(),
+  constraint dd_leituras_processo_path_key unique (processo_id, path),
+  constraint dd_leituras_path_do_processo check (path like processo_id::text || '/%')
+);
+
+comment on table public.dd_leituras is 'Leitura de documento pela IA (RG-109/RG-111) — apoio à revisão, nunca fonte de dado para cálculos.';
+
+alter table public.dd_leituras enable row level security;
+
+create policy "dd_leituras_select" on public.dd_leituras for select to authenticated
+  using (public.pode_ler_processo(processo_id) or public.sou_colaborador_ativo(processo_id));
+create policy "dd_leituras_insert" on public.dd_leituras for insert to authenticated
+  with check (public.pode_editar_processo(processo_id));
+create policy "dd_leituras_update" on public.dd_leituras for update to authenticated
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));

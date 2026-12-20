@@ -1,9 +1,9 @@
 # ValuM&A — Regras de Negócio v8.0 (extensão da v7.0)
 
 **Versão:** 8.0
-**Status:** EM IMPLEMENTAÇÃO (fases 1 e 2 implementadas: checklist, revisão profissional, pontos de atenção e perguntas e respostas)
+**Status:** IMPLEMENTADA (fases 1 a 3: checklist, revisão profissional, pontos de atenção, perguntas e respostas e leitura de documentos pela IA)
 **Data:** 2026-12-20
-**Finalidade:** apoiar a etapa de due diligence (DD), em que o comprador investiga a empresa: checklist do que costuma ser pedido, pontos de atenção calculados a partir dos dados, revisão dos itens pelo profissional convidado e, nas próximas fases, perguntas e respostas e leitura de documentos pela IA. Nenhuma regra anterior é alterada.
+**Finalidade:** apoiar a etapa de due diligence (DD), em que o comprador investiga a empresa: checklist do que costuma ser pedido, pontos de atenção calculados a partir dos dados, revisão dos itens pelo profissional convidado perguntas e respostas e leitura de documentos pela IA. Nenhuma regra anterior é alterada.
 
 A numeração continua a sequência da v7.0 (que terminou em RG-103): esta versão começa em **RG-104**.
 
@@ -57,3 +57,31 @@ A lista é ordenada por severidade. A página avisa que os pontos não substitue
 **Justificativa:** o comprador e os profissionais fazem perguntas ao longo da DD. Um histórico único, sem exclusão e com autoria confiável, evita respostas perdidas em e-mails.
 **Impacto esperado:** tabela `dd_perguntas`, em que os triggers preenchem autor, papel e datas. O insert é liberado só em processo, item, pergunta e convite, e o update só na resposta, ambos por privilégio de coluna. As policies separam a pergunta da equipe (`pode_editar_processo`) da pergunta do profissional (`sou_o_colaborador`), e a resposta exige `pode_editar_processo`. Código: `fazerPerguntaDd` e `responderPerguntaDd`; `components/due-diligence/perguntas-dd.tsx`.
 **Critério de aceite:** verificado em `scripts/testar-due-diligence.ts` ("Perguntas e respostas"). No banco, o profissional não responde, ninguém exclui e o autor não pode ser forjado.
+
+### RG-109 — Leitura de documentos pela IA, a pedido da equipe
+
+**Regra:** a página de DD lista os arquivos do processo, tanto os do intake quanto os anexos do checklist, sem repetir arquivo. Em cada PDF, JPG ou PNG, a equipe com contrato vigente pode pedir "Analisar com IA". DOC, DOCX, XLS e XLSX aparecem como "formato não suportado para leitura", porque lê-los exigiria bibliotecas novas. Também não são lidos PDFs acima de 20 MB nem imagens acima de 5 MB (limite da API). A rota só lê arquivos registrados no processo e baixa o arquivo do Storage com a sessão do próprio usuário. A IA recebe o arquivo e, entre tags de dado, os valores informados no intake da categoria do documento: financeiro para DRE, balanço e endividamento; perfil para societário; perfil e operação para contratos; perfil e financeiro para fiscal ou documento sem categoria. A saída é estruturada:
+- tipo de documento;
+- resumo;
+- divergências com os dados informados (campo, valor no documento, valor informado e observação);
+- pontos de risco com severidade;
+- limitações (partes ilegíveis ou ausentes).
+
+O conteúdo do documento é tratado como dado, nunca como instrução. Cada arquivo guarda uma leitura, e ler de novo substitui a anterior. O profissional convidado vê as leituras, mas não pede leitura.
+**Justificativa:** conferir documento por documento é a parte mais cara da DD. A leitura aponta onde olhar primeiro.
+**Impacto esperado:** `lib/due-diligence/leitura.ts` (formatos, limites, lista de arquivos); `lib/ai/leitura-documento.ts` (mesmo padrão de `lib/ai/documentos.ts`: modelo do produto, fallback em caso de recusa, saída estruturada); rota `POST /api/processos/[id]/due-diligence/analisar` (`maxDuration` 300); tabela `dd_leituras` com RLS (lê quem lê o processo; grava quem edita); `components/due-diligence/leitura-ia.tsx`.
+**Critério de aceite:** verificado em `scripts/testar-due-diligence.ts` ("Leitura de documentos pela IA"). No navegador, ler um PDF de DRE mostra as divergências com o intake.
+
+### RG-110 — Leitura conta no limite do contrato e falha sem salvar
+
+**Regra:** cada leitura registra um uso do tipo `leitura_documento` no limite mensal de IA do contrato (RG-96). O registro acontece depois de baixar o arquivo e antes de chamar a IA, então falha de download não consome o limite. Recusa do modelo, saída cortada, formato inválido ou erro da API devolvem uma mensagem e não salvam nada. O relatório de uso do administrador mostra a coluna "Leitura de documento".
+**Justificativa:** a leitura de um documento inteiro é a chamada mais cara do produto e precisa caber no contrato.
+**Impacto esperado:** `uso_ia.tipo` e `registrar_uso_ia` aceitam `leitura_documento`; `TIPOS_USO_IA`.
+**Critério de aceite:** com o limite atingido, a leitura é recusada com a mensagem de limite; o uso aparece no painel do contrato.
+
+### RG-111 — A leitura é apoio, não fonte de dado
+
+**Regra:** o resultado aparece sempre com o selo "Lido pela IA — confira no documento". Os valores lidos nunca alimentam o valuation, o Índice de Prontidão, os pontos de atenção nem os documentos de venda (RG-84 continua valendo). A política de privacidade passa a informar que, a pedido do usuário, o arquivo inteiro é enviado ao provedor de IA, e que cabe ao cliente pedir a leitura só de documentos que possa compartilhar para essa finalidade. Por isso `VERSAO_TERMOS` mudou para 2026-12-20, e todos aceitam a nova versão no próximo acesso (RG-101).
+**Justificativa:** a IA pode ler errado um documento escaneado ou parcial. Tratar a leitura como dado contaminaria números que o código garante (RG-84). Enviar documentos inteiros a terceiros é um tratamento novo de dados pela LGPD.
+**Impacto esperado:** nenhum consumidor de `dd_leituras` fora da página de DD; `lib/content/legal.ts`, nas seções 6 (termos) e de compartilhamento (privacidade).
+**Critério de aceite:** depois do deploy, a conta existente é levada à tela de aceite; os cálculos não mudam depois de uma leitura.

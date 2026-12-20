@@ -15,6 +15,15 @@ import {
   respostaDdSchema,
   revisaoDdSchema,
 } from "../lib/due-diligence/schema";
+import {
+  arquivosDoProcesso,
+  formatoLeitura,
+  LIMITE_IMAGEM_BYTES,
+  mediaTypeImagem,
+  motivoNaoLegivel,
+  parseResultadoLeitura,
+} from "../lib/due-diligence/leitura";
+import { TIPOS_USO_IA } from "../lib/contratos/uso";
 import { motorDefaultValues } from "../lib/intake/schema-motor";
 import { perfilDefaultValues } from "../lib/intake/schema-perfil";
 import { criarDreAnoVazio, financeiroDefaultValues } from "../lib/intake/schema-financeiro";
@@ -211,6 +220,48 @@ console.log("\n=== Perguntas e respostas (RG-108) ===");
     ordenarPerguntas(lista).map((p) => p.id).join() === "d,c,a,b",
     "abertas primeiro, mais recentes antes",
   );
+}
+
+console.log("\n=== Leitura de documentos pela IA (RG-109 a RG-111) ===");
+{
+  assert(formatoLeitura("application/pdf", "dre.pdf") === "pdf", "PDF é lido como documento");
+  assert(formatoLeitura("", "Balanco.PDF") === "pdf", "PDF reconhecido pela extensão quando o tipo vem vazio");
+  assert(formatoLeitura("image/png", "cnd.png") === "imagem", "PNG é lido como imagem");
+  assert(formatoLeitura("image/jpeg", "foto.jpg") === "imagem", "JPG é lido como imagem");
+  assert(formatoLeitura("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "dre.xlsx") === null, "XLSX não é suportado");
+  assert(formatoLeitura("application/msword", "contrato.doc") === null, "DOC não é suportado");
+  assert(mediaTypeImagem("", "x.png") === "image/png" && mediaTypeImagem("", "x.jpeg") === "image/jpeg", "media type da imagem pela extensão");
+
+  assert(motivoNaoLegivel({ tipo: "application/pdf", nome: "a.pdf", tamanho: 1_000_000 }) === null, "PDF de 1 MB pode ser lido");
+  assert(motivoNaoLegivel({ tipo: "application/msword", nome: "a.doc", tamanho: 1000 }) !== null, "formato não suportado tem motivo");
+  assert(motivoNaoLegivel({ tipo: "image/png", nome: "a.png", tamanho: LIMITE_IMAGEM_BYTES + 1 }) !== null, "imagem acima de 5 MB tem motivo");
+  assert(motivoNaoLegivel({ tipo: "image/png", nome: "a.png", tamanho: LIMITE_IMAGEM_BYTES }) === null, "imagem de exatamente 5 MB pode ser lida");
+
+  const valido = {
+    tipoDocumento: "DRE 2025",
+    resumo: "Resumo.",
+    divergencias: [{ campo: "Receita bruta 2025", valorNoDocumento: "R$ 1,1 mi", valorInformado: "R$ 1,0 mi", observacao: "" }],
+    pontosDeRisco: [{ titulo: "Ressalva", descricao: "Ressalva do auditor.", severidade: "alta" }],
+    limitacoes: [],
+  };
+  assert(parseResultadoLeitura(valido) !== null, "resultado salvo válido é aceito");
+  assert(parseResultadoLeitura({ ...valido, pontosDeRisco: [{ titulo: "x", descricao: "y", severidade: "critica" }] }) === null, "severidade desconhecida é rejeitada");
+  assert(parseResultadoLeitura(null) === null, "resultado ausente é rejeitado");
+
+  const lista = arquivosDoProcesso(
+    [
+      { path: "p/a.pdf", nome: "a.pdf", tipo: "application/pdf", tamanho: 10, categoria: "dre" },
+      { path: "p/b.pdf", nome: "b.pdf", tipo: "application/pdf", tamanho: 10 },
+    ],
+    [{ itemId: "fis_cnd_federal", categoria: "fiscal_tributario", arquivos: [
+      { path: "p/dd/c.pdf", nome: "c.pdf", tipo: "application/pdf", tamanho: 10 },
+      { path: "p/a.pdf", nome: "a.pdf", tipo: "application/pdf", tamanho: 10 },
+    ] }],
+  );
+  assert(lista.length === 3, "arquivos do intake e da DD sem repetir path");
+  assert(lista[0].categoria === "dre" && lista[1].categoria === null, "categoria do intake preservada (ausente = null)");
+  assert(lista[2].origem === "dd" && lista[2].itemId === "fis_cnd_federal" && lista[2].categoria === "fiscal_tributario", "anexo da DD herda a categoria do item");
+  assert((TIPOS_USO_IA as readonly string[]).includes("leitura_documento"), "leitura de documento é um tipo de uso de IA do contrato");
 }
 
 console.log(`\n=== Resultado: ${falhas === 0 ? "TODAS AS VERIFICAÇÕES PASSARAM" : `${falhas} VERIFICAÇÃO(ÕES) FALHOU/FALHARAM`} ===`);
