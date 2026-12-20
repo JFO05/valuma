@@ -116,6 +116,12 @@ export default async function ResultadoPage({
         >
           Documentos de M&amp;A →
         </Link>
+        <Link
+          href={`/processos/${processoId}/due-diligence`}
+          className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:border-accent/50 hover:text-accent dark:border-zinc-700 dark:text-zinc-300"
+        >
+          Due diligence →
+        </Link>
       </div>
 
       <div>

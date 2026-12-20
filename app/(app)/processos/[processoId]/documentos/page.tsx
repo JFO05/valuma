@@ -53,6 +53,9 @@ export default async function DocumentosPage({
         <Link href={`/processos/${processoId}/resultado`} className={linkClass}>
           Ver resultado →
         </Link>
+        <Link href={`/processos/${processoId}/due-diligence`} className={linkClass}>
+          Due diligence →
+        </Link>
       </div>
 
       <div>

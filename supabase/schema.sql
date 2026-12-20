@@ -1188,3 +1188,66 @@ create policy "solicitacoes_select_admin" on public.solicitacoes_proposta
 create policy "solicitacoes_update_admin" on public.solicitacoes_proposta
   for update to authenticated
   using (public.sou_admin()) with check (public.sou_admin());
+
+-- =============================================================================
+-- MIGRAÇÃO: V8 fase 1 — Due diligence: checklist e revisão (RG-104 a RG-107)
+-- =============================================================================
+-- Aditiva. O template de itens vive no código (lib/due-diligence/itens.ts);
+-- aqui só o estado de cada item no processo e a revisão do profissional.
+-- Arquivos da DD ficam em documentos-intake/{processo_id}/dd/..., já cobertos
+-- pelas policies de Storage da V6.
+
+create table public.dd_itens (
+  id uuid primary key default gen_random_uuid(),
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  item_id text not null,
+  status text not null default 'pendente' check (status in ('pendente', 'entregue', 'nao_se_aplica')),
+  observacao text not null default '' check (length(observacao) <= 2000),
+  responsavel text not null default '' check (length(responsavel) <= 200),
+  arquivos jsonb not null default '[]'::jsonb,
+  atualizado_em timestamptz not null default now(),
+  constraint dd_itens_processo_item_key unique (processo_id, item_id)
+);
+
+comment on table public.dd_itens is 'Estado de cada item do checklist de due diligence no processo (RG-105). Sem linha = pendente.';
+
+create trigger set_dd_itens_atualizado_em
+  before update on public.dd_itens
+  for each row execute function public.set_atualizado_em();
+
+create table public.dd_revisoes (
+  id uuid primary key default gen_random_uuid(),
+  colaborador_id uuid not null references public.colaboradores_processo (id) on delete cascade,
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  item_id text not null,
+  status text not null check (status in ('revisado', 'com_ressalva')),
+  comentario text not null default '' check (length(comentario) <= 2000),
+  atualizado_em timestamptz not null default now(),
+  constraint dd_revisoes_colaborador_item_key unique (colaborador_id, item_id),
+  constraint dd_revisoes_comentario_obrigatorio check (status = 'revisado' or length(trim(comentario)) > 0)
+);
+
+comment on table public.dd_revisoes is 'Revisão de um item da DD pelo profissional convidado (RG-107) — declaração dele, não certificação.';
+
+create trigger set_dd_revisoes_atualizado_em
+  before update on public.dd_revisoes
+  for each row execute function public.set_atualizado_em();
+
+alter table public.dd_itens enable row level security;
+
+create policy "dd_itens_select" on public.dd_itens for select to authenticated
+  using (public.pode_ler_processo(processo_id) or public.sou_colaborador_ativo(processo_id));
+create policy "dd_itens_insert" on public.dd_itens for insert to authenticated
+  with check (public.pode_editar_processo(processo_id));
+create policy "dd_itens_update" on public.dd_itens for update to authenticated
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+
+alter table public.dd_revisoes enable row level security;
+
+create policy "dd_revisoes_select" on public.dd_revisoes for select to authenticated
+  using (public.pode_ler_processo(processo_id) or public.sou_o_colaborador(colaborador_id, processo_id));
+create policy "dd_revisoes_insert_colaborador" on public.dd_revisoes for insert to authenticated
+  with check (public.sou_o_colaborador(colaborador_id, processo_id));
+create policy "dd_revisoes_update_colaborador" on public.dd_revisoes for update to authenticated
+  using (public.sou_o_colaborador(colaborador_id, processo_id))
+  with check (public.sou_o_colaborador(colaborador_id, processo_id));

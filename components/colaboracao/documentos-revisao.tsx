@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { baixarArquivo } from "@/lib/intake/baixar-arquivo";
 import {
-  BUCKET_DOCUMENTOS,
   CATEGORIAS_DOCUMENTO,
   CATEGORIA_DOCUMENTO_LABELS,
   formatBytes,
@@ -22,20 +21,9 @@ export function DocumentosRevisao({ arquivos }: { arquivos: DocumentoArquivo[] }
   async function handleBaixar(documento: DocumentoArquivo) {
     setErro(null);
     setBaixando(documento.path);
-
-    const supabase = createClient();
-    const { data, error } = await supabase.storage
-      .from(BUCKET_DOCUMENTOS)
-      .createSignedUrl(documento.path, 60, { download: documento.nome });
-
+    const falha = await baixarArquivo(documento.path, documento.nome);
     setBaixando(null);
-
-    if (error || !data) {
-      setErro(`Não foi possível baixar "${documento.nome}": ${error?.message ?? "erro desconhecido"}`);
-      return;
-    }
-
-    window.location.assign(data.signedUrl);
+    if (falha) setErro(falha);
   }
 
   const semCategoria = arquivos.filter((a) => !a.categoria);
