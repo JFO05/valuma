@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StatusItemDd, EstadoDd } from "@/lib/due-diligence/progresso";
-import type { StatusRevisaoDd } from "@/lib/due-diligence/schema";
+import type { AutorPapelDd, StatusRevisaoDd } from "@/lib/due-diligence/schema";
 import type { PapelProfissional } from "@/lib/colaboracao/schema";
 
 export interface ArquivoDd {
@@ -97,4 +97,39 @@ export async function carregarRevisoesDd(supabase: SupabaseClient, processoId: s
       papel: (colaborador?.papel as PapelProfissional | undefined) ?? null,
     };
   });
+}
+
+export interface PerguntaDd {
+  id: string;
+  itemId: string | null;
+  pergunta: string;
+  autorEmail: string;
+  autorPapel: AutorPapelDd;
+  resposta: string | null;
+  respondidaPorEmail: string | null;
+  respondidaEm: string | null;
+  criadoEm: string;
+}
+
+/** Perguntas e respostas da DD (RG-108). A RLS decide quem lê. */
+export async function carregarPerguntasDd(supabase: SupabaseClient, processoId: string): Promise<PerguntaDd[]> {
+  const { data, error } = await supabase
+    .from("dd_perguntas")
+    .select("id, item_id, pergunta, autor_email, autor_papel, resposta, respondida_por_email, respondida_em, criado_em")
+    .eq("processo_id", processoId)
+    .order("criado_em", { ascending: false });
+
+  if (error) throw new Error(`Não foi possível carregar as perguntas da due diligence: ${error.message}`);
+
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    itemId: row.item_id,
+    pergunta: row.pergunta,
+    autorEmail: row.autor_email,
+    autorPapel: row.autor_papel as AutorPapelDd,
+    resposta: row.resposta,
+    respondidaPorEmail: row.respondida_por_email,
+    respondidaEm: row.respondida_em,
+    criadoEm: row.criado_em,
+  }));
 }

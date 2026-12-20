@@ -5,7 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { MENSAGEM_SEM_CONTRATO, podeEditarProcesso } from "@/lib/contratos/servidor";
 import { itemDdPorId } from "@/lib/due-diligence/itens";
-import { itemDdSchema, revisaoDdSchema } from "@/lib/due-diligence/schema";
+import { itemDdSchema, perguntaDdSchema, respostaDdSchema, revisaoDdSchema } from "@/lib/due-diligence/schema";
 import type { ArquivoDd } from "@/lib/due-diligence/carregar";
 
 type ActionResult = { success: true } | { success: false; error: string };
@@ -147,6 +147,70 @@ export async function registrarRevisaoDd(
     if (error.code === "42501") return { success: false, error: "Seu acesso a este processo não está ativo." };
     return { success: false, error: error.message };
   }
+
+  revalidarDd(processoId);
+  return { success: true };
+}
+
+/**
+ * Pergunta da DD (RG-108). Sem `colaboradorId`, pergunta como equipe (exige
+ * contrato vigente); com ele, como o profissional convidado daquele convite.
+ * Autor, e-mail, papel e data são preenchidos pelo banco (trigger).
+ */
+export async function fazerPerguntaDd(
+  processoId: string,
+  dados: unknown,
+  colaboradorId: string | null,
+): Promise<ActionResult> {
+  const valores = perguntaDdSchema.safeParse(dados);
+  if (!valores.success) return { success: false, error: valores.error.issues[0]?.message ?? "Dados inválidos." };
+  const itemId = valores.data.itemId || null;
+  if (itemId && !itemDdPorId(itemId)) return { success: false, error: "Item de due diligence desconhecido." };
+
+  let supabase: Awaited<ReturnType<typeof createClient>>;
+  if (colaboradorId) {
+    supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: "Sessão expirada. Faça login novamente." };
+  } else {
+    const editor = await clienteEditor(processoId);
+    if (editor.erro) return { success: false, error: editor.erro };
+    supabase = editor.supabase;
+  }
+
+  const { error } = await supabase.from("dd_perguntas").insert({
+    processo_id: processoId,
+    item_id: itemId,
+    pergunta: valores.data.pergunta,
+    autor_colaborador_id: colaboradorId,
+  });
+  if (error) {
+    if (error.code === "42501") return { success: false, error: "Seu acesso a este processo não está ativo." };
+    return { success: false, error: error.message };
+  }
+
+  revalidarDd(processoId);
+  return { success: true };
+}
+
+/** Resposta (ou correção da resposta) pela equipe com contrato vigente (RG-108). */
+export async function responderPerguntaDd(processoId: string, perguntaId: string, dados: unknown): Promise<ActionResult> {
+  const valores = respostaDdSchema.safeParse(dados);
+  if (!valores.success) return { success: false, error: valores.error.issues[0]?.message ?? "Dados inválidos." };
+
+  const { supabase, erro } = await clienteEditor(processoId);
+  if (erro) return { success: false, error: erro };
+
+  const { data, error } = await supabase
+    .from("dd_perguntas")
+    .update({ resposta: valores.data.resposta })
+    .eq("id", perguntaId)
+    .eq("processo_id", processoId)
+    .select("id");
+  if (error) return { success: false, error: error.message };
+  if (!data || data.length === 0) return { success: false, error: "Pergunta não encontrada." };
 
   revalidarDd(processoId);
   return { success: true };

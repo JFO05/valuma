@@ -1,7 +1,7 @@
 # ValuM&A — Regras de Negócio v8.0 (extensão da v7.0)
 
 **Versão:** 8.0
-**Status:** EM IMPLEMENTAÇÃO (fase 1 implementada: checklist, revisão profissional e pontos de atenção)
+**Status:** EM IMPLEMENTAÇÃO (fases 1 e 2 implementadas: checklist, revisão profissional, pontos de atenção e perguntas e respostas)
 **Data:** 2026-12-20
 **Finalidade:** apoiar a etapa de due diligence (DD), em que o comprador investiga a empresa: checklist do que costuma ser pedido, pontos de atenção calculados a partir dos dados, revisão dos itens pelo profissional convidado e, nas próximas fases, perguntas e respostas e leitura de documentos pela IA. Nenhuma regra anterior é alterada.
 
@@ -50,3 +50,10 @@ A lista é ordenada por severidade. A página avisa que os pontos não substitue
 **Justificativa:** a validação profissional vale para o estado do item no momento em que foi feita.
 **Impacto esperado:** tabela `dd_revisoes` (a gravação passa por `sou_o_colaborador`; a leitura, pela equipe ou pelo próprio colaborador); `registrarRevisaoDd`; formulário no item.
 **Critério de aceite:** verificado em `scripts/testar-due-diligence.ts` ("Formulários"); no banco, o profissional sem acesso ativo não grava a revisão.
+
+### RG-108 — Perguntas e respostas
+
+**Regra:** a equipe com contrato vigente e o profissional convidado com acesso ativo fazem perguntas na página de DD. A pergunta pode ser geral ou ligada a um item do checklist. Só a equipe com contrato vigente responde, e pode corrigir a resposta depois. Quem lê o processo vê todas as perguntas e respostas. Nada é excluído, nem pergunta nem resposta. O autor (e-mail e papel: equipe, contador ou advogado) e as datas são registrados pelo banco e não podem ser informados pelo usuário. A resposta registra quem respondeu e quando, e a correção atualiza esses dados. A lista mostra as abertas primeiro, com filtro (abertas, respondidas, todas), e o resumo da página mostra quantas estão abertas. Não há aviso por e-mail: quem perguntou vê a resposta ao voltar à página.
+**Justificativa:** o comprador e os profissionais fazem perguntas ao longo da DD. Um histórico único, sem exclusão e com autoria confiável, evita respostas perdidas em e-mails.
+**Impacto esperado:** tabela `dd_perguntas`, em que os triggers preenchem autor, papel e datas. O insert é liberado só em processo, item, pergunta e convite, e o update só na resposta, ambos por privilégio de coluna. As policies separam a pergunta da equipe (`pode_editar_processo`) da pergunta do profissional (`sou_o_colaborador`), e a resposta exige `pode_editar_processo`. Código: `fazerPerguntaDd` e `responderPerguntaDd`; `components/due-diligence/perguntas-dd.tsx`.
+**Critério de aceite:** verificado em `scripts/testar-due-diligence.ts` ("Perguntas e respostas"). No banco, o profissional não responde, ninguém exclui e o autor não pode ser forjado.

@@ -6,7 +6,15 @@ import type { DadosProcesso } from "../lib/valuation/types";
 import { ITENS_DD, itensAplicaveis } from "../lib/due-diligence/itens";
 import { calcularProgressoDd } from "../lib/due-diligence/progresso";
 import { pontosDeAtencao } from "../lib/due-diligence/pontos-atencao";
-import { itemDdSchema, revisaoDdSchema } from "../lib/due-diligence/schema";
+import {
+  filtrarPerguntas,
+  itemDdSchema,
+  ordenarPerguntas,
+  perguntaAberta,
+  perguntaDdSchema,
+  respostaDdSchema,
+  revisaoDdSchema,
+} from "../lib/due-diligence/schema";
 import { motorDefaultValues } from "../lib/intake/schema-motor";
 import { perfilDefaultValues } from "../lib/intake/schema-perfil";
 import { criarDreAnoVazio, financeiroDefaultValues } from "../lib/intake/schema-financeiro";
@@ -177,6 +185,32 @@ console.log("\n=== Formulários (RG-105/RG-107) ===");
   assert(!itemDdSchema.safeParse({ status: "aprovado", observacao: "", responsavel: "" }).success, "status desconhecido é rejeitado");
   assert(revisaoDdSchema.safeParse({ status: "revisado", comentario: "" }).success, "revisado sem comentário é aceito");
   assert(!revisaoDdSchema.safeParse({ status: "com_ressalva", comentario: "  " }).success, "ressalva sem comentário é rejeitada");
+}
+
+console.log("\n=== Perguntas e respostas (RG-108) ===");
+{
+  assert(perguntaDdSchema.safeParse({ pergunta: "Há ações trabalhistas?", itemId: null }).success, "pergunta geral válida");
+  assert(perguntaDdSchema.safeParse({ pergunta: "E as CNDs?", itemId: "fis_cnd_federal" }).success, "pergunta ligada a item válida");
+  assert(!perguntaDdSchema.safeParse({ pergunta: "   ", itemId: null }).success, "pergunta vazia é rejeitada");
+  assert(!perguntaDdSchema.safeParse({ pergunta: "x".repeat(2001), itemId: null }).success, "pergunta acima de 2.000 caracteres é rejeitada");
+  assert(!respostaDdSchema.safeParse({ resposta: "" }).success, "resposta vazia é rejeitada");
+  assert(respostaDdSchema.safeParse({ resposta: "Não há." }).success, "resposta válida");
+
+  const lista = [
+    { id: "a", resposta: null, criadoEm: "2026-12-01T10:00:00Z" },
+    { id: "b", resposta: "Sim.", criadoEm: "2026-12-03T10:00:00Z" },
+    { id: "c", resposta: null, criadoEm: "2026-12-02T10:00:00Z" },
+    { id: "d", resposta: "  ", criadoEm: "2026-12-04T10:00:00Z" },
+  ];
+  assert(perguntaAberta(lista[0]) && !perguntaAberta(lista[1]), "sem resposta = aberta; com resposta = respondida");
+  assert(perguntaAberta(lista[3]), "resposta em branco conta como aberta");
+  assert(filtrarPerguntas(lista, "abertas").length === 3, "filtro de abertas");
+  assert(filtrarPerguntas(lista, "respondidas").map((p) => p.id).join() === "b", "filtro de respondidas");
+  assert(filtrarPerguntas(lista, "todas").length === 4, "filtro todas não remove nada");
+  assert(
+    ordenarPerguntas(lista).map((p) => p.id).join() === "d,c,a,b",
+    "abertas primeiro, mais recentes antes",
+  );
 }
 
 console.log(`\n=== Resultado: ${falhas === 0 ? "TODAS AS VERIFICAÇÕES PASSARAM" : `${falhas} VERIFICAÇÃO(ÕES) FALHOU/FALHARAM`} ===`);

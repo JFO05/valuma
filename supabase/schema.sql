@@ -1251,3 +1251,96 @@ create policy "dd_revisoes_insert_colaborador" on public.dd_revisoes for insert 
 create policy "dd_revisoes_update_colaborador" on public.dd_revisoes for update to authenticated
   using (public.sou_o_colaborador(colaborador_id, processo_id))
   with check (public.sou_o_colaborador(colaborador_id, processo_id));
+
+-- =============================================================================
+-- MIGRAÇÃO: V8 fase 2 — Due diligence: perguntas e respostas (RG-108)
+-- =============================================================================
+-- Aditiva. Equipe (com contrato vigente) e profissional convidado ativo
+-- perguntam; só a equipe com contrato vigente responde. Nada é excluído
+-- (sem policy de delete). Autor, e-mail, papel e datas vêm do trigger — o
+-- cliente só escreve processo/item/pergunta/convite no insert e a resposta
+-- no update (privilégios por coluna).
+
+create table public.dd_perguntas (
+  id uuid primary key default gen_random_uuid(),
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  item_id text,
+  pergunta text not null check (length(trim(pergunta)) between 1 and 2000),
+  autor_user_id uuid not null,
+  autor_colaborador_id uuid references public.colaboradores_processo (id) on delete set null,
+  autor_email text not null default '',
+  autor_papel text not null check (autor_papel in ('equipe', 'contador', 'advogado')),
+  resposta text check (resposta is null or length(trim(resposta)) between 1 and 4000),
+  respondida_por_email text,
+  respondida_em timestamptz,
+  criado_em timestamptz not null default now()
+);
+
+comment on table public.dd_perguntas is 'Perguntas e respostas da due diligence (RG-108). Histórico: nada é excluído.';
+
+create index dd_perguntas_processo_idx on public.dd_perguntas (processo_id, criado_em desc);
+
+create function public.dd_perguntas_antes_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.autor_user_id := auth.uid();
+  new.autor_email := coalesce(public.meu_email_confirmado(), '');
+  new.criado_em := now();
+  new.resposta := null;
+  new.respondida_por_email := null;
+  new.respondida_em := null;
+  if new.autor_colaborador_id is null then
+    new.autor_papel := 'equipe';
+  else
+    select c.papel into new.autor_papel
+    from public.colaboradores_processo c
+    where c.id = new.autor_colaborador_id;
+  end if;
+  return new;
+end;
+$$;
+
+create function public.dd_perguntas_antes_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.resposta is distinct from old.resposta then
+    new.respondida_por_email := coalesce(public.meu_email_confirmado(), '');
+    new.respondida_em := now();
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.dd_perguntas_antes_insert() from public, anon, authenticated;
+revoke execute on function public.dd_perguntas_antes_update() from public, anon, authenticated;
+
+create trigger dd_perguntas_antes_insert
+  before insert on public.dd_perguntas
+  for each row execute function public.dd_perguntas_antes_insert();
+
+create trigger dd_perguntas_antes_update
+  before update on public.dd_perguntas
+  for each row execute function public.dd_perguntas_antes_update();
+
+revoke insert, update, delete on public.dd_perguntas from anon, authenticated;
+grant insert (processo_id, item_id, pergunta, autor_colaborador_id) on public.dd_perguntas to authenticated;
+grant update (resposta) on public.dd_perguntas to authenticated;
+
+alter table public.dd_perguntas enable row level security;
+
+create policy "dd_perguntas_select" on public.dd_perguntas for select to authenticated
+  using (public.pode_ler_processo(processo_id) or public.sou_colaborador_ativo(processo_id));
+create policy "dd_perguntas_insert_equipe" on public.dd_perguntas for insert to authenticated
+  with check (autor_colaborador_id is null and public.pode_editar_processo(processo_id));
+create policy "dd_perguntas_insert_colaborador" on public.dd_perguntas for insert to authenticated
+  with check (autor_colaborador_id is not null and public.sou_o_colaborador(autor_colaborador_id, processo_id));
+create policy "dd_perguntas_update_equipe" on public.dd_perguntas for update to authenticated
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));

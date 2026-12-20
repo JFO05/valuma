@@ -6,7 +6,14 @@ import { consolidarDadosProcesso } from "@/lib/valuation/consolidar";
 import { AREA_DD_LABELS, AREAS_DD, itensAplicaveis } from "@/lib/due-diligence/itens";
 import { calcularProgressoDd } from "@/lib/due-diligence/progresso";
 import { pontosDeAtencao } from "@/lib/due-diligence/pontos-atencao";
-import { carregarEstadoItensDd, carregarRevisoesDd, estadoParaProgresso } from "@/lib/due-diligence/carregar";
+import {
+  carregarEstadoItensDd,
+  carregarPerguntasDd,
+  carregarRevisoesDd,
+  estadoParaProgresso,
+} from "@/lib/due-diligence/carregar";
+import { perguntaAberta } from "@/lib/due-diligence/schema";
+import { PerguntasDd } from "@/components/due-diligence/perguntas-dd";
 import { Reveal } from "@/components/ui/reveal";
 import { SomenteLeituraBanner } from "@/components/contratos/somente-leitura-banner";
 import { ResumoDd } from "@/components/due-diligence/resumo-dd";
@@ -30,11 +37,13 @@ export default async function DueDiligencePage({
   const acesso = await carregarAcessoProcesso(supabase, processoId, user);
   if (!acesso) notFound();
 
-  const [dados, estadoItens, revisoes] = await Promise.all([
+  const [dados, estadoItens, revisoes, perguntas] = await Promise.all([
     consolidarDadosProcesso(processoId),
     carregarEstadoItensDd(supabase, processoId),
     carregarRevisoesDd(supabase, processoId),
+    carregarPerguntasDd(supabase, processoId),
   ]);
+  const perguntasAbertas = perguntas.filter(perguntaAberta).length;
 
   const itens = itensAplicaveis(dados);
   const estado = estadoParaProgresso(estadoItens);
@@ -71,6 +80,11 @@ export default async function DueDiligencePage({
         <section className="flex flex-col gap-4 rounded-2xl border border-zinc-900/5 bg-white p-6 dark:border-white/5 dark:bg-zinc-900">
           <h2 className="text-lg font-semibold text-ink dark:text-zinc-50">Andamento</h2>
           <ResumoDd progresso={progresso} />
+          <a href="#perguntas" className="w-fit text-sm text-zinc-600 underline dark:text-zinc-400">
+            {perguntasAbertas === 0
+              ? "Nenhuma pergunta aberta"
+              : `${perguntasAbertas} pergunta${perguntasAbertas > 1 ? "s" : ""} aberta${perguntasAbertas > 1 ? "s" : ""}`}
+          </a>
         </section>
       </Reveal>
 
@@ -117,6 +131,26 @@ export default async function DueDiligencePage({
           </section>
         );
       })}
+
+      <section
+        id="perguntas"
+        className="flex scroll-mt-20 flex-col gap-4 rounded-2xl border border-zinc-900/5 bg-white p-6 dark:border-white/5 dark:bg-zinc-900"
+      >
+        <div>
+          <h2 className="text-lg font-semibold text-ink dark:text-zinc-50">Perguntas e respostas</h2>
+          <p className="mt-1 text-xs text-zinc-500">
+            A equipe e os profissionais convidados perguntam; a equipe responde. Nada é apagado: o histórico fica
+            registrado.
+          </p>
+        </div>
+        <PerguntasDd
+          processoId={processoId}
+          perguntas={perguntas}
+          itens={itens.map((i) => ({ id: i.id, titulo: i.titulo }))}
+          podeEditar={acesso.podeEditar}
+          meusConvites={convites}
+        />
+      </section>
     </div>
   );
 }
