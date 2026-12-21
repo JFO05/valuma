@@ -2,6 +2,8 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { PerfilMenu } from "@/components/perfil-menu";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { MarcaHeader } from "@/components/marca/marca-header";
+import type { MarcaAtiva } from "@/lib/marca/marca";
 
 /**
  * Header persistente de todas as páginas autenticadas (dashboard, intake,
@@ -22,19 +24,25 @@ export function AppShell({
   email,
   nomeCompleto,
   ehAdmin = false,
+  marca = null,
+  podeConfigurarMarca = false,
   children,
 }: {
   email?: string | null;
   nomeCompleto?: string | null;
   /** Administrador da plataforma (RG-97): mostra o atalho para /admin. */
   ehAdmin?: boolean;
+  /** Marca do escritório do contrato do usuário (RG-113); null = marca ValuM&A. */
+  marca?: MarcaAtiva | null;
+  /** Membro de contrato de escritório: mostra "Marca do escritório" no menu. */
+  podeConfigurarMarca?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="print:hidden sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900/5 bg-[#fafaf9]/90 px-6 py-3 backdrop-blur-md dark:border-white/5 dark:bg-[#0a0a0a]/90">
-        <Link href="/dashboard" aria-label="ValuM&amp;A">
-          <BrandLogo />
+        <Link href="/dashboard" aria-label={marca ? marca.nome : "ValuM&A"}>
+          {marca ? <MarcaHeader marca={marca} /> : <BrandLogo />}
         </Link>
 
         <div className="flex items-center gap-2">
@@ -47,7 +55,9 @@ export function AppShell({
             </Link>
           )}
           <ThemeToggle />
-          {email && <PerfilMenu email={email} nomeCompleto={nomeCompleto ?? null} />}
+          {email && (
+            <PerfilMenu email={email} nomeCompleto={nomeCompleto ?? null} podeConfigurarMarca={podeConfigurarMarca} />
+          )}
         </div>
       </header>
 

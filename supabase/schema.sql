@@ -1426,3 +1426,91 @@ create policy "dd_leituras_insert" on public.dd_leituras for insert to authentic
   with check (public.pode_editar_processo(processo_id));
 create policy "dd_leituras_update" on public.dd_leituras for update to authenticated
   using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+
+-- =============================================================================
+-- MIGRAÇÃO: V9 — White-label para escritórios (RG-112 a RG-116)
+-- =============================================================================
+-- Aditiva. Marca por contrato (só tipo escritorio); admin edita sempre, membro
+-- edita com o contrato vigente. Quem lê algum processo do contrato vê a marca
+-- (o profissional convidado imprime os mesmos PDFs).
+
+create table public.contrato_marcas (
+  contrato_id uuid primary key references public.contratos (id) on delete cascade,
+  nome text not null check (length(trim(nome)) between 1 and 80),
+  cor text not null check (cor ~ '^#[0-9a-f]{6}$'),
+  logo_path text check (logo_path is null or logo_path like contrato_id::text || '/%'),
+  atualizado_por uuid default auth.uid(),
+  atualizado_em timestamptz not null default now()
+);
+
+comment on table public.contrato_marcas is 'Marca do escritório (white-label, RG-112 a RG-116): nome, cor e logo no app e nos PDFs. Só contratos tipo escritorio.';
+
+create trigger set_contrato_marcas_atualizado_em
+  before update on public.contrato_marcas
+  for each row execute function public.set_atualizado_em();
+
+create function public.contrato_aceita_marca(p_contrato_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.contratos c where c.id = p_contrato_id and c.tipo = 'escritorio');
+$$;
+
+create function public.pode_editar_marca(p_contrato_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.contrato_aceita_marca(p_contrato_id)
+    and (public.sou_admin()
+         or (public.sou_membro_do_contrato(p_contrato_id) and public.contrato_vigente(p_contrato_id)));
+$$;
+
+create function public.pode_ver_marca(p_contrato_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.contrato_aceita_marca(p_contrato_id)
+    and (public.sou_admin()
+         or public.sou_membro_do_contrato(p_contrato_id)
+         or exists (
+           select 1 from public.processos p
+           where p.contrato_id = p_contrato_id
+             and (public.pode_ler_processo(p.id) or public.sou_colaborador_ativo(p.id))
+         ));
+$$;
+
+-- Variante por texto para storage.objects: valida o uuid antes do cast.
+create function public.pode_editar_marca_pasta(p_pasta text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select case
+    when p_pasta ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then public.pode_editar_marca(p_pasta::uuid)
+    else false
+  end;
+$$;
+
+revoke execute on function public.contrato_aceita_marca(uuid) from public, anon;
+revoke execute on function public.pode_editar_marca(uuid) from public, anon;
+revoke execute on function public.pode_ver_marca(uuid) from public, anon;
+revoke execute on function public.pode_editar_marca_pasta(text) from public, anon;
+grant execute on function public.contrato_aceita_marca(uuid) to authenticated;
+grant execute on function public.pode_editar_marca(uuid) to authenticated;
+grant execute on function public.pode_ver_marca(uuid) to authenticated;
+grant execute on function public.pode_editar_marca_pasta(text) to authenticated;
+
+alter table public.contrato_marcas enable row level security;
+
+create policy "contrato_marcas_select" on public.contrato_marcas for select to authenticated
+  using (public.pode_ver_marca(contrato_id));
+create policy "contrato_marcas_insert" on public.contrato_marcas for insert to authenticated
+  with check (public.pode_editar_marca(contrato_id));
+create policy "contrato_marcas_update" on public.contrato_marcas for update to authenticated
+  using (public.pode_editar_marca(contrato_id)) with check (public.pode_editar_marca(contrato_id));
+create policy "contrato_marcas_delete" on public.contrato_marcas for delete to authenticated
+  using (public.pode_editar_marca(contrato_id));
+
+-- Bucket público de logos (logo não é sigiloso; o <img> do PDF carrega sem URL assinada).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('marcas', 'marcas', true, 1048576, array['image/png', 'image/jpeg', 'image/webp']);
+
+create policy "marcas_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'marcas' and public.pode_editar_marca_pasta((storage.foldername(name))[1]));
+create policy "marcas_update" on storage.objects for update to authenticated
+  using (bucket_id = 'marcas' and public.pode_editar_marca_pasta((storage.foldername(name))[1]))
+  with check (bucket_id = 'marcas' and public.pode_editar_marca_pasta((storage.foldername(name))[1]));
+create policy "marcas_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'marcas' and public.pode_editar_marca_pasta((storage.foldername(name))[1]));

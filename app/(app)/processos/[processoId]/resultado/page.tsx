@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { BrandLogo } from "@/components/brand-logo";
+import { CabecalhoDocumento, RodapeDocumento } from "@/components/marca/marca-documento";
+import { carregarMarcaDoProcesso } from "@/lib/marca/servidor";
 import { createClient } from "@/lib/supabase/server";
 import { mapRowParaResultadoValuation, ehResultadoLegado } from "@/lib/valuation/resultados";
 import type { ResultadoValuation } from "@/lib/valuation/types";
@@ -86,16 +87,17 @@ export default async function ResultadoPage({
 
   const resultadoLegado = resultado !== null && ehResultadoLegado(resultado);
   const resultadoAtualizadoEm: string | null = resultadoRow?.atualizado_em ?? null;
-  const profissionais = acesso.daEquipe ? await carregarProfissionaisDoProcesso(supabase, processoId) : [];
+  const [profissionais, marca] = await Promise.all([
+    acesso.daEquipe ? carregarProfissionaisDoProcesso(supabase, processoId) : Promise.resolve([]),
+    carregarMarcaDoProcesso(supabase, processoId),
+  ]);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
       {/* Só aparece no PDF/impressão — na tela, a marca já vem do header do
           AppShell, que é print:hidden (ver RG-50: o PDF é só a reimpressão
           desta mesma tela, sem motor de cálculo próprio). */}
-      <div className="hidden print:block">
-        <BrandLogo />
-      </div>
+      <CabecalhoDocumento marca={marca} />
 
       <div className="print:hidden flex flex-wrap items-center gap-3">
         <Link
@@ -261,6 +263,7 @@ export default async function ResultadoPage({
           />
         </Reveal>
       )}
+      <RodapeDocumento marca={marca} />
     </div>
   );
 }

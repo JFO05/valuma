@@ -8,6 +8,9 @@ import { hojeEmSaoPaulo, SITUACAO_CONTRATO_LABELS, situacaoContrato } from "@/li
 import { Badge } from "@/components/ui/badge";
 import { ContratoForm } from "@/components/admin/contrato-form";
 import { MembrosContrato } from "@/components/admin/membros-contrato";
+import { MarcaForm } from "@/components/marca/marca-form";
+import { marcaPermitida } from "@/lib/marca/marca";
+import { carregarMarcaDoContrato, urlDoLogo } from "@/lib/marca/servidor";
 
 /** Detalhe de um contrato na administração (RG-97): dados, membros e uso por mês. */
 export default async function ContratoAdminPage({
@@ -25,6 +28,8 @@ export default async function ContratoAdminPage({
   if (!dados) notFound();
   const { contrato, membros, usoPorMes } = dados;
   const situacao = situacaoContrato(contrato, hojeEmSaoPaulo());
+  const comMarca = marcaPermitida(contrato.tipo);
+  const marca = comMarca ? await carregarMarcaDoContrato(supabase, contrato.id) : null;
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
@@ -53,6 +58,26 @@ export default async function ContratoAdminPage({
           </p>
         </div>
         <MembrosContrato contratoId={contrato.id} membros={membros} />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-2xl border border-zinc-900/5 bg-white p-6 dark:border-white/5 dark:bg-zinc-900">
+        <div>
+          <h2 className="text-lg font-semibold text-ink dark:text-zinc-50">Marca do escritório</h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Logo, nome e cor que a equipe vê no topo do app e que saem no cabeçalho dos PDFs. A equipe também pode ajustar
+            em &quot;Marca do escritório&quot;, enquanto o contrato estiver vigente.
+          </p>
+        </div>
+        {comMarca ? (
+          <MarcaForm
+            contratoId={contrato.id}
+            marca={marca ? { nome: marca.nome, cor: marca.cor } : null}
+            logoUrl={urlDoLogo(supabase, marca?.logoPath ?? null)}
+            podeEditar
+          />
+        ) : (
+          <p className="text-sm text-zinc-500">Marca própria só está disponível para contratos do tipo escritório.</p>
+        )}
       </section>
 
       <section className="flex flex-col gap-3 rounded-2xl border border-zinc-900/5 bg-white p-6 dark:border-white/5 dark:bg-zinc-900">

@@ -14,9 +14,12 @@ import { atualizarNomeUsuario } from "@/app/(app)/perfil-actions";
 export function PerfilMenu({
   email,
   nomeCompleto,
+  podeConfigurarMarca = false,
 }: {
   email: string;
   nomeCompleto: string | null;
+  /** Membro de contrato de escritório (RG-116). */
+  podeConfigurarMarca?: boolean;
 }) {
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
@@ -118,6 +121,16 @@ export function PerfilMenu({
           >
             Redefinir senha
           </Link>
+
+          {podeConfigurarMarca && (
+            <Link
+              href="/configuracoes/marca"
+              onClick={() => setAberto(false)}
+              className="mt-2 block text-sm text-ink underline dark:text-accent"
+            >
+              Marca do escritório
+            </Link>
+          )}
 
           <div className="mt-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
             <LogoutButton />

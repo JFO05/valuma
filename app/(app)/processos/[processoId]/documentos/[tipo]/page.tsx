@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { BrandLogo } from "@/components/brand-logo";
+import { CabecalhoDocumento, RodapeDocumento } from "@/components/marca/marca-documento";
+import { carregarMarcaDoProcesso } from "@/lib/marca/servidor";
 import { carregarAcessoProcesso } from "@/lib/colaboracao/acesso";
 import {
   carregarDocumento,
@@ -47,11 +48,12 @@ export default async function DocumentoPage({
   const documento = await carregarDocumento(supabase, processoId, tipo);
   if (!documento) redirect(`/processos/${processoId}/documentos`);
 
-  const [dados, { data: resultadoRow }, validacoes, intakeAtualizadoEm] = await Promise.all([
+  const [dados, { data: resultadoRow }, validacoes, intakeAtualizadoEm, marca] = await Promise.all([
     consolidarDadosProcesso(processoId),
     supabase.from("resultados").select("*").eq("processo_id", processoId).maybeSingle(),
     carregarValidacoesDocumentos(supabase, processoId),
     ultimaAlteracaoIntake(supabase, processoId),
+    carregarMarcaDoProcesso(supabase, processoId),
   ]);
 
   const resultado = resultadoRow ? mapRowParaResultadoValuation(resultadoRow) : null;
@@ -63,9 +65,7 @@ export default async function DocumentoPage({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
-      <div className="hidden print:block">
-        <BrandLogo />
-      </div>
+      <CabecalhoDocumento marca={marca} />
 
       <div className="print:hidden flex flex-wrap items-center gap-3">
         <Link href={`/processos/${processoId}/documentos`} className={linkClass}>
@@ -153,6 +153,7 @@ export default async function DocumentoPage({
           })}
         </>
       )}
+      <RodapeDocumento marca={marca} />
     </div>
   );
 }
