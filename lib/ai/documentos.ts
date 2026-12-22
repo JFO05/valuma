@@ -16,6 +16,7 @@ import { PORTE_LABELS, SETOR_LABELS, setorReconhecido } from "@/lib/intake/schem
 import { NIVEL_DEPENDENCIA_LABELS } from "@/lib/intake/schema-operacao";
 import { PORTE_CONCORRENTE_LABELS } from "@/lib/intake/schema-mercado";
 import { secoesDeTexto, type SecaoTexto } from "@/lib/documentos/tipos";
+import { REGIAO_POR_UF } from "@/lib/matchmaking/regioes";
 
 const client = new Anthropic();
 
@@ -37,14 +38,6 @@ Regras obrigatórias:
 - Cada seção pedida deve ter conteúdo próprio, sem repetir o título da seção.`;
 
 const REGRA_TEASER = `Este é um TEASER ANÔNIMO. Nunca escreva o nome, o nome fantasia ou o CNPJ da empresa, nomes de sócios, clientes, fornecedores ou concorrentes, nem a cidade — no máximo a região do país. Refira-se à empresa como "a Empresa" ou por uma descrição genérica do setor.`;
-
-const REGIAO_POR_UF: Record<string, string> = {
-  AC: "Norte", AM: "Norte", AP: "Norte", PA: "Norte", RO: "Norte", RR: "Norte", TO: "Norte",
-  AL: "Nordeste", BA: "Nordeste", CE: "Nordeste", MA: "Nordeste", PB: "Nordeste", PE: "Nordeste", PI: "Nordeste", RN: "Nordeste", SE: "Nordeste",
-  DF: "Centro-Oeste", GO: "Centro-Oeste", MS: "Centro-Oeste", MT: "Centro-Oeste",
-  ES: "Sudeste", MG: "Sudeste", RJ: "Sudeste", SP: "Sudeste",
-  PR: "Sul", RS: "Sul", SC: "Sul",
-};
 
 function textoOuNaoInformado(valor: string | undefined | null): string {
   return valor?.trim() ? valor.trim() : "não informado";

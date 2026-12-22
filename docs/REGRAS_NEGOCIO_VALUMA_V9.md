@@ -22,7 +22,7 @@ A numeração continua a sequência da v8.0, que terminou em RG-111. Esta versã
 
 **Regra:** para os membros de um contrato de escritório com marca, o header do app mostra o logo do escritório, ou o nome na cor da marca se não houver logo, seguido de um "com ValuM&A" discreto. Sem marca, o header continua com o logo ValuM&A. Contrato encerrado mantém a marca: o app fica somente leitura (RG-94), mas continua sendo do escritório. Falha ao carregar a marca não derruba o app; ele segue com a marca ValuM&A.
 **Justificativa:** a equipe do escritório trabalha num ambiente com a sua identidade.
-**Impacto esperado:** `carregarMinhaMarca` (`lib/marca/servidor.ts`); `components/marca/marca-header.tsx`; `components/app-shell.tsx` e `app/(app)/layout.tsx`.
+**Impacto esperado:** `marcaDoMeuContrato` (`lib/marca/servidor.ts`); `components/marca/marca-header.tsx`; `components/app-shell.tsx` e `app/(app)/layout.tsx`.
 **Critério de aceite:** com a marca configurada, o header muda para os membros do contrato.
 
 ### RG-114 — Marca nos PDFs, também para o profissional convidado

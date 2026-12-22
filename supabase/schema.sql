@@ -1514,3 +1514,180 @@ create policy "marcas_update" on storage.objects for update to authenticated
   with check (bucket_id = 'marcas' and public.pode_editar_marca_pasta((storage.foldername(name))[1]));
 create policy "marcas_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'marcas' and public.pode_editar_marca_pasta((storage.foldername(name))[1]));
+
+-- =============================================================================
+-- MIGRAÇÃO: V10 — Matchmaking (RG-117 a RG-123)
+-- =============================================================================
+-- Aditiva. Carteira de compradores por contrato, preferência de venda e funil
+-- de contato por processo. Só a equipe do contrato enxerga (o profissional
+-- convidado não). Sem DELETE: comprador é desativado, oportunidade é
+-- descartada — o histórico fica.
+
+create table public.compradores (
+  id uuid primary key default gen_random_uuid(),
+  contrato_id uuid not null references public.contratos (id) on delete cascade,
+  -- Fase 2 (RG-123): compradores com conta própria. Hoje só 'carteira'.
+  origem text not null default 'carteira' check (origem in ('carteira')),
+  user_id uuid references auth.users (id) on delete set null,
+  nome text not null check (length(trim(nome)) between 1 and 160),
+  tipo text not null check (tipo in ('estrategico', 'financeiro', 'pessoa_fisica', 'outro')),
+  contato_nome text not null default '' check (length(contato_nome) <= 160),
+  contato_email text not null default '' check (length(contato_email) <= 254),
+  contato_telefone text not null default '' check (length(contato_telefone) <= 40),
+  setores text[] not null default '{}' check (setores <@ array[
+    'comercio_varejo', 'industria_manufatura', 'servicos_profissionais', 'tecnologia_software',
+    'saude_clinicas', 'educacao', 'alimentacao_restaurantes', 'construcao_civil', 'agronegocio',
+    'logistica_transporte', 'imobiliario_servicos', 'beleza_estetica', 'turismo_hotelaria',
+    'varejo_moda', 'automotivo', 'financeiro_fintech', 'entretenimento_eventos', 'franquias',
+    'energia_sustentabilidade', 'outros']::text[]),
+  ufs text[] not null default '{}' check (ufs <@ array[
+    'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
+    'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO']::text[]),
+  portes text[] not null default '{}' check (portes <@ array['micro', 'pequena', 'media']::text[]),
+  operacoes text[] not null default '{}' check (operacoes <@ array['total', 'majoritaria', 'minoritaria']::text[]),
+  receita_min numeric check (receita_min >= 0),
+  receita_max numeric check (receita_max >= 0),
+  valor_min numeric check (valor_min >= 0),
+  valor_max numeric check (valor_max >= 0),
+  observacoes text not null default '' check (length(observacoes) <= 2000),
+  ativo boolean not null default true,
+  criado_por uuid default auth.uid(),
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  constraint compradores_faixa_receita check (receita_min is null or receita_max is null or receita_min <= receita_max),
+  constraint compradores_faixa_valor check (valor_min is null or valor_max is null or valor_min <= valor_max)
+);
+
+comment on table public.compradores is 'Carteira de compradores/investidores do contrato (matchmaking, RG-117). Visível só para a equipe do contrato.';
+
+create index compradores_contrato_idx on public.compradores (contrato_id);
+
+create trigger set_compradores_atualizado_em
+  before update on public.compradores
+  for each row execute function public.set_atualizado_em();
+
+create table public.processo_venda (
+  processo_id uuid primary key references public.processos (id) on delete cascade,
+  operacoes_aceitas text[] not null default '{}'
+    check (operacoes_aceitas <@ array['total', 'majoritaria', 'minoritaria']::text[]),
+  atualizado_em timestamptz not null default now()
+);
+
+comment on table public.processo_venda is 'O que o vendedor aceita negociar (RG-119) — entra na nota de compatibilidade.';
+
+create trigger set_processo_venda_atualizado_em
+  before update on public.processo_venda
+  for each row execute function public.set_atualizado_em();
+
+create table public.oportunidades (
+  id uuid primary key default gen_random_uuid(),
+  processo_id uuid not null references public.processos (id) on delete cascade,
+  comprador_id uuid not null references public.compradores (id) on delete cascade,
+  etapa text not null default 'selecionado' check (etapa in (
+    'selecionado', 'teaser_enviado', 'nda_assinado', 'im_enviado', 'negociacao', 'fechado', 'descartado')),
+  motivo_descarte text not null default '' check (length(motivo_descarte) <= 1000),
+  anotacoes text not null default '' check (length(anotacoes) <= 4000),
+  nota_ao_incluir smallint check (nota_ao_incluir between 0 and 100),
+  historico jsonb not null default '[]'::jsonb,
+  criado_por uuid default auth.uid(),
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  constraint oportunidades_processo_comprador_key unique (processo_id, comprador_id),
+  constraint oportunidades_motivo_descarte check (etapa <> 'descartado' or length(trim(motivo_descarte)) > 0)
+);
+
+comment on table public.oportunidades is 'Funil de contato processo × comprador (RG-120). Histórico de etapas gravado por trigger.';
+
+create index oportunidades_comprador_idx on public.oportunidades (comprador_id);
+
+-- Histórico de etapas (RG-121): quem mudou e quando, gravado pelo banco.
+create function public.oportunidades_historico()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.historico := jsonb_build_array(jsonb_build_object(
+      'etapa', new.etapa, 'em', now(), 'por_email', coalesce(public.meu_email_confirmado(), '')));
+  elsif new.etapa is distinct from old.etapa then
+    new.historico := old.historico || jsonb_build_object(
+      'etapa', new.etapa, 'em', now(), 'por_email', coalesce(public.meu_email_confirmado(), ''));
+  else
+    new.historico := old.historico;
+  end if;
+  if new.etapa <> 'descartado' then
+    new.motivo_descarte := '';
+  end if;
+  new.atualizado_em := now();
+  return new;
+end;
+$$;
+
+revoke execute on function public.oportunidades_historico() from public, anon, authenticated;
+
+create trigger oportunidades_historico
+  before insert or update on public.oportunidades
+  for each row execute function public.oportunidades_historico();
+
+-- Permissões (RG-122)
+create function public.pode_editar_carteira(p_contrato_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.sou_admin()
+    or (public.sou_membro_do_contrato(p_contrato_id) and public.contrato_vigente(p_contrato_id));
+$$;
+
+-- Comprador ativo e do mesmo contrato do processo.
+create function public.comprador_do_processo(p_processo_id uuid, p_comprador_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.processos p
+    join public.compradores c on c.contrato_id = p.contrato_id
+    where p.id = p_processo_id and c.id = p_comprador_id and c.ativo
+  );
+$$;
+
+revoke execute on function public.pode_editar_carteira(uuid) from public, anon;
+revoke execute on function public.comprador_do_processo(uuid, uuid) from public, anon;
+grant execute on function public.pode_editar_carteira(uuid) to authenticated;
+grant execute on function public.comprador_do_processo(uuid, uuid) to authenticated;
+
+alter table public.compradores enable row level security;
+alter table public.processo_venda enable row level security;
+alter table public.oportunidades enable row level security;
+
+create policy "compradores_select" on public.compradores for select to authenticated
+  using (public.sou_admin() or public.sou_membro_do_contrato(contrato_id));
+create policy "compradores_insert" on public.compradores for insert to authenticated
+  with check (public.pode_editar_carteira(contrato_id));
+create policy "compradores_update" on public.compradores for update to authenticated
+  using (public.pode_editar_carteira(contrato_id)) with check (public.pode_editar_carteira(contrato_id));
+
+create policy "processo_venda_select" on public.processo_venda for select to authenticated
+  using (public.pode_ler_processo(processo_id));
+create policy "processo_venda_insert" on public.processo_venda for insert to authenticated
+  with check (public.pode_editar_processo(processo_id));
+create policy "processo_venda_update" on public.processo_venda for update to authenticated
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+
+create policy "oportunidades_select" on public.oportunidades for select to authenticated
+  using (public.pode_ler_processo(processo_id));
+create policy "oportunidades_insert" on public.oportunidades for insert to authenticated
+  with check (public.pode_editar_processo(processo_id) and public.comprador_do_processo(processo_id, comprador_id));
+create policy "oportunidades_update" on public.oportunidades for update to authenticated
+  using (public.pode_editar_processo(processo_id)) with check (public.pode_editar_processo(processo_id));
+
+-- Colunas graváveis: contrato, origem, conta, processo e comprador não mudam
+-- depois de criados; histórico só pelo trigger.
+revoke insert, update, delete on public.compradores from anon, authenticated;
+grant insert (contrato_id, nome, tipo, contato_nome, contato_email, contato_telefone, setores, ufs, portes,
+  operacoes, receita_min, receita_max, valor_min, valor_max, observacoes, ativo) on public.compradores to authenticated;
+grant update (nome, tipo, contato_nome, contato_email, contato_telefone, setores, ufs, portes,
+  operacoes, receita_min, receita_max, valor_min, valor_max, observacoes, ativo) on public.compradores to authenticated;
+
+revoke delete on public.processo_venda from anon, authenticated;
+
+revoke insert, update, delete on public.oportunidades from anon, authenticated;
+grant insert (processo_id, comprador_id, nota_ao_incluir) on public.oportunidades to authenticated;
+grant update (etapa, motivo_descarte, anotacoes) on public.oportunidades to authenticated;

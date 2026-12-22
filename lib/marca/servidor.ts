@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { carregarMeuContrato } from "@/lib/contratos/servidor";
+import type { MeuContrato } from "@/lib/contratos/servidor";
 import { BUCKET_MARCAS, marcaPermitida, type MarcaAtiva } from "@/lib/marca/marca";
 
 /**
@@ -62,11 +62,10 @@ export async function carregarMarcaDoContrato(
  * mas continua sendo do escritório). `podeConfigurar` mostra o atalho no
  * menu de perfil.
  */
-export async function carregarMinhaMarca(
+export async function marcaDoMeuContrato(
   supabase: SupabaseClient,
-  email: string | undefined,
+  contrato: Pick<MeuContrato, "id" | "tipo"> | null,
 ): Promise<{ marca: MarcaAtiva | null; podeConfigurar: boolean }> {
-  const contrato = await carregarMeuContrato(supabase, email);
   if (!contrato || !marcaPermitida(contrato.tipo)) return { marca: null, podeConfigurar: false };
   return {
     marca: paraMarcaAtiva(supabase, await carregarMarcaDoContrato(supabase, contrato.id)),

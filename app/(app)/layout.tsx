@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/app-shell";
-import { souAdmin } from "@/lib/contratos/servidor";
+import { carregarMeuContrato, souAdmin } from "@/lib/contratos/servidor";
 import { precisaAceitarTermos } from "@/lib/comercial/aceite";
 import { VERSAO_TERMOS } from "@/lib/content/legal";
-import { carregarMinhaMarca } from "@/lib/marca/servidor";
+import { marcaDoMeuContrato } from "@/lib/marca/servidor";
 
 /**
  * Layout compartilhado por /dashboard, /intake e /processos — o "grupo" de
@@ -40,9 +40,14 @@ export default async function AppLayout({
     redirect("/aceite-termos");
   }
 
-  // RG-113: marca do escritório no header. Falha ao carregar a marca não
-  // derruba o app — segue com a marca ValuM&A.
-  const { marca, podeConfigurar } = await carregarMinhaMarca(supabase, user.email).catch((erro) => {
+  // Contrato carregado uma vez: dá a marca do header (RG-113) e o atalho da
+  // carteira de compradores (RG-117). Falha aqui não derruba o app — segue
+  // com a marca ValuM&A e sem o atalho.
+  const contrato = await carregarMeuContrato(supabase, user.email).catch((erro) => {
+    console.error("[layout] Não foi possível carregar o contrato do usuário:", erro);
+    return null;
+  });
+  const { marca, podeConfigurar } = await marcaDoMeuContrato(supabase, contrato).catch((erro) => {
     console.error("[marca] Não foi possível carregar a marca do contrato:", erro);
     return { marca: null, podeConfigurar: false };
   });
@@ -54,6 +59,7 @@ export default async function AppLayout({
       ehAdmin={ehAdmin}
       marca={marca}
       podeConfigurarMarca={podeConfigurar}
+      membroDeContrato={contrato !== null}
     >
       {children}
     </AppShell>

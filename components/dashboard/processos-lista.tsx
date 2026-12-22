@@ -181,6 +181,7 @@ export function ProcessosLista({ processos }: { processos: ProcessoResumo[] }) {
                       : []),
                     { label: "Documentos de M&A", href: `/processos/${processo.id}/documentos` },
                     { label: "Due diligence", href: `/processos/${processo.id}/due-diligence` },
+                    { label: "Compradores", href: `/processos/${processo.id}/compradores` },
                     ...(processo.somenteLeitura
                       ? []
                       : [

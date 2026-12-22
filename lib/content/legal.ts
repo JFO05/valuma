@@ -5,7 +5,7 @@
  * [preencher]. Ao mudar o conteúdo de forma relevante, mude VERSAO_TERMOS —
  * todos os usuários são levados a aceitar a versão nova no próximo acesso.
  */
-export const VERSAO_TERMOS = "2026-12-20";
+export const VERSAO_TERMOS = "2026-12-22";
 
 export const TERMOS_PRELIMINARES = true;
 
@@ -53,7 +53,7 @@ export const TERMOS_DE_USO: SecaoLegal[] = [
   {
     titulo: "5. Responsabilidades do usuário",
     paragrafos: [
-      "Você é responsável pela veracidade, exatidão e licitude das informações e dos documentos que inserir na plataforma, e por ter as autorizações necessárias para tratá-los, inclusive dados pessoais de terceiros (como sócios, clientes e fornecedores).",
+      "Você é responsável pela veracidade, exatidão e licitude das informações e dos documentos que inserir na plataforma, e por ter as autorizações necessárias para tratá-los, inclusive dados pessoais de terceiros (como sócios, clientes, fornecedores e os contatos de potenciais compradores e investidores cadastrados na carteira do contrato).",
       "Você se compromete a não usar a plataforma para fins ilícitos, a não tentar acessar dados de outros clientes e a não interferir no funcionamento do serviço.",
     ],
   },
@@ -105,6 +105,7 @@ export const POLITICA_PRIVACIDADE: SecaoLegal[] = [
     paragrafos: [
       "Dados de cadastro: nome e e-mail de quem cria conta, incluindo membros de contratos e profissionais convidados.",
       "Dados inseridos nos processos: informações da empresa avaliada (perfil, dados financeiros, operação, mercado), documentos anexados e documentos gerados. Podem incluir dados pessoais de sócios, administradores, clientes, fornecedores e outras pessoas citadas nas informações e documentos.",
+      "Carteira de compradores: nome, tipo e preferências de potenciais compradores e investidores e os dados de contato (nome, e-mail e telefone) de seus representantes, cadastrados pelos membros do contrato para organizar o contato com eles.",
       "Dados de uso: registros técnicos de acesso e de uso das funcionalidades, como datas de geração de resultados e o uso da inteligência artificial vinculado ao contrato.",
       "Dados de contato comercial: nome, empresa, e-mail, telefone e mensagem de quem solicita uma proposta.",
     ],
@@ -124,7 +125,7 @@ export const POLITICA_PRIVACIDADE: SecaoLegal[] = [
       "Usamos provedores de infraestrutura para operar a plataforma: banco de dados, autenticação e armazenamento de arquivos (Supabase), hospedagem da aplicação (Vercel) e processamento por inteligência artificial (Anthropic). Esses provedores tratam os dados apenas para prestar o serviço contratado por nós e podem estar localizados fora do Brasil, o que caracteriza transferência internacional de dados, realizada com base nas hipóteses previstas na LGPD.",
       "Para gerar análises, respostas do assistente e rascunhos de documentos, trechos das informações do processo são enviados ao provedor de inteligência artificial. No Teaser, os dados de identificação da empresa não são enviados ao modelo.",
       "Quando um usuário pede a leitura de um documento pela IA na due diligence, o arquivo inteiro (PDF ou imagem) é enviado ao provedor de inteligência artificial, junto com os dados do processo relacionados a ele. Documentos podem conter dados pessoais de terceiros (por exemplo, sócios, empregados ou clientes); cabe ao cliente pedir a leitura apenas de documentos que possa compartilhar para essa finalidade. Nenhum documento é enviado à IA sem esse pedido.",
-      "Dentro da plataforma, as informações de um processo são visíveis aos membros do contrato do processo e aos profissionais convidados por eles. Não vendemos dados pessoais.",
+      "Dentro da plataforma, as informações de um processo são visíveis aos membros do contrato do processo e aos profissionais convidados por eles. A carteira de compradores e o funil de contato são visíveis apenas aos membros do contrato. Não vendemos dados pessoais.",
     ],
   },
   {

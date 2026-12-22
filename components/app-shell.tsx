@@ -26,6 +26,7 @@ export function AppShell({
   ehAdmin = false,
   marca = null,
   podeConfigurarMarca = false,
+  membroDeContrato = false,
   children,
 }: {
   email?: string | null;
@@ -36,6 +37,8 @@ export function AppShell({
   marca?: MarcaAtiva | null;
   /** Membro de contrato de escritório: mostra "Marca do escritório" no menu. */
   podeConfigurarMarca?: boolean;
+  /** Membro de algum contrato: mostra o atalho da carteira de compradores (RG-117). */
+  membroDeContrato?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -46,6 +49,14 @@ export function AppShell({
         </Link>
 
         <div className="flex items-center gap-2">
+          {membroDeContrato && (
+            <Link
+              href="/compradores"
+              className="rounded-full px-3 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:text-ink dark:text-zinc-400 dark:hover:text-zinc-50"
+            >
+              Compradores
+            </Link>
+          )}
           {ehAdmin && (
             <Link
               href="/admin"

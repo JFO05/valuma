@@ -75,6 +75,11 @@ export default async function DueDiligencePage({
         <Link href={`/processos/${processoId}/documentos`} className={linkClass}>
           Documentos de M&amp;A →
         </Link>
+        {acesso.daEquipe && (
+          <Link href={`/processos/${processoId}/compradores`} className={linkClass}>
+            Compradores →
+          </Link>
+        )}
       </div>
 
       <div>
