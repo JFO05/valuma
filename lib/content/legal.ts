@@ -5,7 +5,7 @@
  * [preencher]. Ao mudar o conteúdo de forma relevante, mude VERSAO_TERMOS —
  * todos os usuários são levados a aceitar a versão nova no próximo acesso.
  */
-export const VERSAO_TERMOS = "2026-12-22";
+export const VERSAO_TERMOS = "2026-12-22.2";
 
 export const TERMOS_PRELIMINARES = true;
 
@@ -122,9 +122,10 @@ export const POLITICA_PRIVACIDADE: SecaoLegal[] = [
   {
     titulo: "4. Com quem compartilhamos",
     paragrafos: [
-      "Usamos provedores de infraestrutura para operar a plataforma: banco de dados, autenticação e armazenamento de arquivos (Supabase), hospedagem da aplicação (Vercel) e processamento por inteligência artificial (Anthropic). Esses provedores tratam os dados apenas para prestar o serviço contratado por nós e podem estar localizados fora do Brasil, o que caracteriza transferência internacional de dados, realizada com base nas hipóteses previstas na LGPD.",
+      "Usamos provedores de infraestrutura para operar a plataforma: banco de dados, autenticação e armazenamento de arquivos (Supabase), hospedagem da aplicação (Vercel), processamento por inteligência artificial (Anthropic) e envio de e-mails de aviso (Resend). Esses provedores tratam os dados apenas para prestar o serviço contratado por nós e podem estar localizados fora do Brasil, o que caracteriza transferência internacional de dados, realizada com base nas hipóteses previstas na LGPD.",
       "Para gerar análises, respostas do assistente e rascunhos de documentos, trechos das informações do processo são enviados ao provedor de inteligência artificial. No Teaser, os dados de identificação da empresa não são enviados ao modelo.",
       "Quando um usuário pede a leitura de um documento pela IA na due diligence, o arquivo inteiro (PDF ou imagem) é enviado ao provedor de inteligência artificial, junto com os dados do processo relacionados a ele. Documentos podem conter dados pessoais de terceiros (por exemplo, sócios, empregados ou clientes); cabe ao cliente pedir a leitura apenas de documentos que possa compartilhar para essa finalidade. Nenhum documento é enviado à IA sem esse pedido.",
+      "Os e-mails de aviso (convite para um processo, inclusão em um contrato, resposta a uma pergunta da due diligence e, para o administrador, nova solicitação de proposta) levam o endereço do destinatário, o nome da empresa ou do contrato e um link para a plataforma. Eles não levam valores, documentos nem o conteúdo das respostas, que ficam na plataforma.",
       "Dentro da plataforma, as informações de um processo são visíveis aos membros do contrato do processo e aos profissionais convidados por eles. A carteira de compradores e o funil de contato são visíveis apenas aos membros do contrato. Não vendemos dados pessoais.",
     ],
   },

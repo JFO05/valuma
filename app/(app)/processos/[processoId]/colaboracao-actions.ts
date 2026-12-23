@@ -9,6 +9,8 @@ import {
   validacaoSchema,
   type PapelProfissional,
 } from "@/lib/colaboracao/schema";
+import { emailConviteProfissional } from "@/lib/email/modelos";
+import { baseUrlDoApp, enviarDepois } from "@/lib/email/enviar";
 
 type ActionResult = { success: true } | { success: false; error: string };
 
@@ -60,6 +62,23 @@ export async function convidarProfissional(
       return { success: false, error: "Este e-mail já tem um convite ativo com esse papel neste processo." };
     }
     return { success: false, error: error.message };
+  }
+
+  // RG-125: avisa o convidado por e-mail (depois da resposta; falha não desfaz o convite).
+  const [{ data: processo }, { data: perfil }] = await Promise.all([
+    supabase.from("processos").select("nome_empresa").eq("id", processoId).maybeSingle(),
+    supabase.from("users").select("nome_completo").eq("id", user.id).maybeSingle(),
+  ]);
+  if (processo) {
+    enviarDepois(
+      emailConviteProfissional({
+        para: convite.data.email,
+        papel: convite.data.papel,
+        nomeEmpresa: processo.nome_empresa,
+        convidadoPor: perfil?.nome_completo?.trim() || user.email || "A equipe do processo",
+        baseUrl: baseUrlDoApp(),
+      }),
+    );
   }
 
   revalidarProcesso(processoId);

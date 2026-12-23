@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { propostaSchema } from "@/lib/comercial/proposta";
+import { emailNovaProposta } from "@/lib/email/modelos";
+import { baseUrlDoApp, emailAvisosAdmin, enviarDepois } from "@/lib/email/enviar";
 
 type ActionResult = { success: true } | { success: false; error: string };
 
@@ -24,5 +26,10 @@ export async function enviarSolicitacaoProposta(dados: unknown): Promise<ActionR
   if (error) {
     return { success: false, error: "Não foi possível enviar agora. Tente novamente em alguns instantes." };
   }
+
+  // RG-125: avisa o administrador (EMAIL_AVISOS_ADMIN), se configurado.
+  const admin = emailAvisosAdmin();
+  if (admin) enviarDepois(emailNovaProposta({ para: admin, nome, empresa, perfil, baseUrl: baseUrlDoApp() }));
+
   return { success: true };
 }

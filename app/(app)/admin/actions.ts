@@ -7,6 +7,8 @@ import { souAdmin } from "@/lib/contratos/servidor";
 import { contratoSchema, type ContratoValues } from "@/lib/contratos/schema";
 import { normalizarEmail } from "@/lib/colaboracao/schema";
 import { STATUS_PROPOSTA } from "@/lib/comercial/proposta";
+import { emailMembroContrato } from "@/lib/email/modelos";
+import { baseUrlDoApp, enviarDepois } from "@/lib/email/enviar";
 
 type ActionResult<T = undefined> = { success: true; data?: T } | { success: false; error: string };
 
@@ -92,6 +94,14 @@ export async function adicionarMembro(contratoId: string, email: string): Promis
       return { success: false, error: "Este e-mail já pertence a um contrato ativo. Remova-o do outro contrato antes." };
     }
     return { success: false, error: error.message };
+  }
+
+  // RG-125: avisa o novo membro por e-mail (depois da resposta).
+  const { data: contrato } = await supabase.from("contratos").select("cliente_nome").eq("id", contratoId).maybeSingle();
+  if (contrato) {
+    enviarDepois(
+      emailMembroContrato({ para: emailValido.data, clienteNome: contrato.cliente_nome, baseUrl: baseUrlDoApp() }),
+    );
   }
 
   revalidatePath(`/admin/contratos/${contratoId}`);

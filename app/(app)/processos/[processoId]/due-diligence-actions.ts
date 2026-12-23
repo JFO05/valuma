@@ -7,6 +7,9 @@ import { MENSAGEM_SEM_CONTRATO, podeEditarProcesso } from "@/lib/contratos/servi
 import { itemDdPorId } from "@/lib/due-diligence/itens";
 import { itemDdSchema, perguntaDdSchema, respostaDdSchema, revisaoDdSchema } from "@/lib/due-diligence/schema";
 import type { ArquivoDd } from "@/lib/due-diligence/carregar";
+import { normalizarEmail } from "@/lib/colaboracao/schema";
+import { emailRespostaDd } from "@/lib/email/modelos";
+import { baseUrlDoApp, enviarDepois } from "@/lib/email/enviar";
 
 type ActionResult = { success: true } | { success: false; error: string };
 
@@ -203,14 +206,42 @@ export async function responderPerguntaDd(processoId: string, perguntaId: string
   const { supabase, erro } = await clienteEditor(processoId);
   if (erro) return { success: false, error: erro };
 
+  // Só a primeira resposta avisa por e-mail; correções não reenviam.
+  const { data: antes } = await supabase
+    .from("dd_perguntas")
+    .select("resposta")
+    .eq("id", perguntaId)
+    .eq("processo_id", processoId)
+    .maybeSingle();
+  const primeiraResposta = !antes?.resposta;
+
   const { data, error } = await supabase
     .from("dd_perguntas")
     .update({ resposta: valores.data.resposta })
     .eq("id", perguntaId)
     .eq("processo_id", processoId)
-    .select("id");
+    .select("id, pergunta, autor_email, respondida_por_email");
   if (error) return { success: false, error: error.message };
   if (!data || data.length === 0) return { success: false, error: "Pergunta não encontrada." };
+
+  // RG-125: avisa quem perguntou, se não foi a mesma pessoa que respondeu.
+  const pergunta = data[0] as { pergunta: string; autor_email: string; respondida_por_email: string | null };
+  const autor = pergunta.autor_email ? normalizarEmail(pergunta.autor_email) : "";
+  const quemRespondeu = pergunta.respondida_por_email ? normalizarEmail(pergunta.respondida_por_email) : "";
+  if (primeiraResposta && autor && autor !== quemRespondeu) {
+    const { data: processo } = await supabase.from("processos").select("nome_empresa").eq("id", processoId).maybeSingle();
+    if (processo) {
+      enviarDepois(
+        emailRespostaDd({
+          para: autor,
+          nomeEmpresa: processo.nome_empresa,
+          pergunta: pergunta.pergunta,
+          processoId,
+          baseUrl: baseUrlDoApp(),
+        }),
+      );
+    }
+  }
 
   revalidarDd(processoId);
   return { success: true };
